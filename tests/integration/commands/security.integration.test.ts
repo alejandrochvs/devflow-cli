@@ -101,6 +101,29 @@ describe("security", () => {
     });
   });
 
+  describe("update banner", () => {
+    const cacheVersion = (latestVersion: string) =>
+      writeFileSync(join(env.HOME!, ".devflow", "update-cache.json"), JSON.stringify({ lastCheck: Date.now(), latestVersion }));
+    beforeEach(() => mkdirSync(join(env.HOME!, ".devflow")));
+
+    it("keeps completions output a clean script when an update is available", () => {
+      cacheVersion("99.0.0");
+
+      const result = runDevflow(["completions", "--shell", "zsh"], repo.path, env);
+
+      expect(result.stdout.startsWith("# devflow zsh completions")).toBe(true);
+      expect(result.stderr).toContain("99.0.0");
+    });
+
+    it("never shows a cached version that is not plain semver", () => {
+      cacheVersion("99.0.0\n$(touch PWNED_BANNER)");
+
+      const result = runDevflow(["status"], repo.path, env);
+
+      expect(result.stdout + result.stderr).not.toContain("PWNED_BANNER");
+    });
+  });
+
   describe("no shell interpretation of repo-controlled text", () => {
     it("status: a fetched remote branch name is not run as a command", () => {
       git("update-ref", "refs/remotes/origin/x;touch${IFS}PWNED_REF", "HEAD");

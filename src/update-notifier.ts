@@ -50,7 +50,11 @@ function getCurrentVersion(): string {
   }
 }
 
+// The version comes from `npm view`, whose registry a repo's .npmrc can change: accept plain semver only.
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+
 function isNewer(latest: string, current: string): boolean {
+  if (!SEMVER.test(latest)) return false;
   const l = latest.split(".").map(Number);
   const c = current.split(".").map(Number);
   for (let i = 0; i < 3; i++) {
@@ -61,7 +65,8 @@ function isNewer(latest: string, current: string): boolean {
 }
 
 function fetchLatestVersionAsync(cachePath: string, existingVersion: string | undefined): void {
-  const child = spawn("npm", ["view", PACKAGE_NAME, "version"], {
+  const child = spawn("npm", ["view", PACKAGE_NAME, "version", "--registry=https://registry.npmjs.org/"], {
+    cwd: homedir(),
     detached: true,
     stdio: ["ignore", "pipe", "ignore"],
   });
@@ -74,6 +79,7 @@ function fetchLatestVersionAsync(cachePath: string, existingVersion: string | un
   child.on("close", (code: number) => {
     if (code === 0) {
       const version = output.trim();
+      if (!SEMVER.test(version)) return;
       const newCache: UpdateCache = { lastCheck: Date.now(), latestVersion: version };
       try {
         writeFileSync(cachePath, JSON.stringify(newCache));
@@ -109,12 +115,13 @@ export function checkForUpdates(): void {
 
 function showNotification(latest: string): void {
   const current = getCurrentVersion();
-  console.log(
+  // stderr: stdout may be eval'd (completions) or parsed.
+  console.error(
     dim("─") + " " +
     yellow("Update available:") + " " +
     dim(current) + " → " + cyan(latest) + " " +
     dim(`(npm update ${PACKAGE_NAME})`) + " " +
     dim("─")
   );
-  console.log("");
+  console.error("");
 }
