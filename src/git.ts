@@ -14,7 +14,9 @@ export function isOptionLike(ref: string): boolean {
 export function resolveCommit(rev: string): string | undefined {
   if (!rev || isOptionLike(rev)) return undefined;
   try {
-    return execFileSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], {
+    // No --end-of-options (older gits lack it for rev-parse): a leading "-" is refused above, and the
+    // ^{commit} suffix keeps the argument a revision.
+    return execFileSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim() || undefined;

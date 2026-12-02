@@ -263,9 +263,11 @@ exports.register = (program) => program.command("from-plugin").action(() => cons
       recordGh();
       git("checkout", "-q", "-b", "feat/1_thing");
       repo.commit("feat[1](core): work");
+      const gitArgs = recordGit();
 
       runDevflow(["pr", "--title", "t", "--summary", "s", "--base=--output=PWNED_BASE", "--yes", "--dry-run"], repo.path, env);
 
+      expect(gitArgs().filter((a) => a.includes("--output"))).toEqual([]);
       expect(markers()).toEqual([]);
     });
 
