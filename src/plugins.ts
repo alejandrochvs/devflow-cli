@@ -172,6 +172,12 @@ function trackedNodeModules(cwd: string): string | undefined {
   }
 }
 
+/** Repo-controlled text (package version, paths) is shown in the trust prompt only as printable text. */
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const printable = (value: unknown) => String(value).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?");
+const displayVersion = (version: unknown) =>
+  typeof version === "string" && SEMVER.test(version) ? version : `(invalid version ${JSON.stringify(printable(version).slice(0, 40))})`;
+
 /**
  * Everything the user's decision is about: this checkout (path, first root commit, origin, what it tracks under
  * node_modules) and, in order, what each plugin resolves to (directory, package name and version, entry file,
@@ -263,8 +269,8 @@ export async function loadPlugins(program: Command, cwd: string = process.cwd())
     try {
       trusted = await confirm({
         message: `This repository asks devflow to load plugins, which run code on your machine:\n  ${loadable
-          .map((p) => `${p.name}@${String(p.version)} (${p.dir})`)
-          .join("\n  ")}\nTrust these plugins for ${cwd}?`,
+          .map((p) => `${p.name}@${displayVersion(p.version)} (${printable(p.dir)})`)
+          .join("\n  ")}\nTrust these plugins for ${printable(cwd)}?`,
         default: false,
       });
       recordTrust(cwd, key, trusted);
