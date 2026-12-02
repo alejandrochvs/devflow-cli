@@ -27,11 +27,11 @@ Plugin names come from files in the repository you are working in, and loading a
 - The answer covers this checkout (its path, root commit and `origin` URL) and, in order, what each plugin resolves to: its directory, the `name` and `version` in its `package.json`, and its entry file and that file's SHA-256. If any of these changes (a plugin is added, removed, updated or edited, or a different repository is cloned at the same path), devflow asks again.
 - A plugin whose package directory or entry file resolves outside the repository's `node_modules` is never loaded. That includes symlinks made by `npm link` and workspace packages that `node_modules` links to from elsewhere in the repository (for example `packages/`); install such a plugin as a package instead.
 - Plugins are not loaded while git tracks any file under a `node_modules` directory (or a `node_modules` entry itself, such as a symlink): checking out a branch overwrites ignored files with tracked ones, which would swap the trusted code. Untrack them with `git rm -r --cached <path>/node_modules`.
-- Trust covers every file of each plugin's package (not its own nested `node_modules`), so any change inside a trusted plugin asks again.
+- Trust covers every file of each plugin's package (not its own nested `node_modules`), so any change inside a trusted plugin asks again. A plugin with a symlink that resolves outside its own package (for example to a file in the repository, which a checkout can change) is never loaded.
 - Non-interactive runs (no terminal, or `CI` set) never trust plugins on their own: untrusted plugins are skipped with a warning. Run devflow once in a terminal to approve them.
 - `devflow completions` never loads plugins.
 
-The hash covers the entry file only, not other files the plugin imports.
+Dependencies installed next to a plugin (hoisted into `node_modules`) are not covered by its hash.
 
 ## Writing a Plugin
 

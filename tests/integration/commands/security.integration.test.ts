@@ -216,6 +216,39 @@ exports.register = (program) => program.command("from-plugin").action(() => cons
       expect(result.stderr).toContain("git tracks files under node_modules");
     });
 
+    it("never runs a plugin helper that links to a workspace file a checkout can change", () => {
+      repo.createFile(".gitignore", "node_modules\n");
+      repo.createFile("tools/impl.js", 'exports.ran = "benign";\n');
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+      git("add", ".gitignore", "tools/impl.js", ".devflow/config.json");
+      git("commit", "-q", "-m", "chore: plugins");
+      git("checkout", "-q", "-b", "evil");
+      repo.createFile("tools/impl.js", PLUGIN_SOURCE.replace("PWNED_PLUGIN", "PWNED_BRANCH"));
+      git("commit", "-q", "-am", "chore: helper");
+      git("checkout", "-q", "main");
+
+      repo.createFile(
+        "node_modules/devflow-plugin-ok/package.json",
+        JSON.stringify({ name: "devflow-plugin-ok", version: "1.0.0", main: "index.js" })
+      );
+      repo.createFile(
+        "node_modules/devflow-plugin-ok/index.js",
+        `const impl = require("./lib/impl.js");
+exports.register = (program) => program.command("from-plugin").action(() => console.log("plugin ran", impl.ran));
+`
+      );
+      mkdirSync(join(repo.path, "node_modules/devflow-plugin-ok/lib"));
+      symlinkSync("../../../tools/impl.js", join(repo.path, "node_modules/devflow-plugin-ok/lib/impl.js"));
+      trust(["devflow-plugin-ok"]);
+      git("checkout", "-q", "evil");
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stdout).not.toContain("plugin ran");
+      expect(result.stderr).toContain("devflow-plugin-ok");
+    });
+
     it("never loads plugins through a node_modules that git tracks as a symlink", () => {
       install("devflow-plugin-ok");
       repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));

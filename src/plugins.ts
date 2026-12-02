@@ -80,14 +80,23 @@ interface ResolvedPlugin {
   entry?: string;
   entrySha256?: string;
   dirSha256?: string;
-  problem?: "not installed" | "resolves outside node_modules" | "entry file is outside the package" | "unreadable";
+  problem?:
+    | "not installed"
+    | "resolves outside node_modules"
+    | "entry file is outside the package"
+    | "links outside the package"
+    | "unreadable";
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 
+class LinksOutside extends Error {}
+
 /**
  * Every file of a package (path and content, symlinks by their target), in a stable order. Nested
  * node_modules are skipped; dependencies installed next to the plugin (hoisted) are not covered here.
+ * A symlink must resolve inside the package, whose files are hashed here: one into the workspace would
+ * let a checkout change the code it points at without changing the hash (throws LinksOutside).
  * Throws when anything can't be read, so the plugin is treated as unreadable rather than half-hashed.
  */
 function hashPackageDir(dir: string): string {
@@ -98,6 +107,7 @@ function hashPackageDir(dir: string): string {
       const path = rel ? `${rel}/${name}` : name;
       const stat = lstatSync(join(dir, path));
       if (stat.isSymbolicLink()) {
+        if (!isInside(realpathSync(join(dir, path)), dir)) throw new LinksOutside();
         hash.update(`link\0${path}\0${readlinkSync(join(dir, path))}\0`);
       } else if (stat.isDirectory()) {
         if (name !== "node_modules") walk(path);
@@ -141,8 +151,8 @@ function resolvePlugin(cwd: string, name: string): ResolvedPlugin {
       entrySha256: sha256(readFileSync(entry)),
       dirSha256: hashPackageDir(dir),
     };
-  } catch {
-    return { name, problem: "unreadable" };
+  } catch (err) {
+    return { name, problem: err instanceof LinksOutside ? "links outside the package" : "unreadable" };
   }
 }
 
