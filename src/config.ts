@@ -483,12 +483,12 @@ function mergeConfigs(base: Record<string, unknown>, override: Record<string, un
   return result;
 }
 
-// Config values that become discrete command arguments (reviewers, label names) or branch-name parts
-// (types) must be plain names: no leading dash, no shell or list metacharacters.
-const NAME = /^[A-Za-z0-9@][A-Za-z0-9@._\/-]*$/;
+// Config values become discrete command arguments (no shell parses them), label lists joined with commas,
+// or branch-name parts that git validates later. So refuse only what still matters there: a leading dash
+// (read as an option), a comma (splits a list) and control characters. Emoji, spaces and "&" are fine.
+const isPlain = (v: unknown) => typeof v === "string" && v !== "" && !v.startsWith("-") && !/[,\p{Cc}]/u.test(v);
 // GitHub logins (Enterprise managed users carry an _shortcode suffix) or org/team slugs
 const REVIEWER = /^[A-Za-z0-9][A-Za-z0-9_-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
-const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._:\/-]*$/;
 
 function keepValid<T>(field: string, items: unknown, isValid: (item: T) => boolean): T[] | undefined {
   if (items === undefined) return undefined;
@@ -504,20 +504,19 @@ function keepValid<T>(field: string, items: unknown, isValid: (item: T) => boole
 }
 
 function sanitizeConfig(raw: Record<string, unknown>): Record<string, unknown> {
-  const isName = (v: unknown) => typeof v === "string" && NAME.test(v);
   return {
     ...raw,
     prReviewers: keepValid<unknown>("prReviewers", raw.prReviewers, (r) => typeof r === "string" && REVIEWER.test(r)),
-    scopes: keepValid<{ value: unknown }>("scopes", raw.scopes, (s) => isName(s.value)),
-    branchTypes: keepValid<unknown>("branchTypes", raw.branchTypes, isName),
-    commitTypes: keepValid<{ value: unknown }>("commitTypes", raw.commitTypes, (t) => isName(t.value)),
+    scopes: keepValid<{ value: unknown }>("scopes", raw.scopes, (s) => isPlain(s.value)),
+    branchTypes: keepValid<unknown>("branchTypes", raw.branchTypes, isPlain),
+    commitTypes: keepValid<{ value: unknown }>("commitTypes", raw.commitTypes, (t) => isPlain(t.value)),
     issueTypes: keepValid<{ value: unknown; branchType: unknown; labelColor: unknown }>(
       "issueTypes",
       raw.issueTypes,
       (t) =>
-        isName(t.value) &&
-        isName(t.branchType) &&
-        (t.labelColor === undefined || (typeof t.labelColor === "string" && LABEL.test(t.labelColor)))
+        isPlain(t.value) &&
+        isPlain(t.branchType) &&
+        (t.labelColor === undefined || isPlain(t.labelColor))
     ),
   };
 }

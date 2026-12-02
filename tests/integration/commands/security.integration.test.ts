@@ -297,6 +297,19 @@ exports.register = (program) => program.command("from-plugin").action(() => cons
       expect(calls.some((c) => c[0] === "issue" && c[1] === "create")).toBe(true);
       expect(calls.flat().filter((a) => a.includes("undefined"))).toEqual([]);
     });
+
+    it("keeps a label name with spaces, & and emoji, and passes it to gh after --", () => {
+      const ghCalls = recordGh();
+      const task = SCRUM_PRESET.issueTypes.find((t) => t.value === "task")!;
+      repo.createFile(".devflow/config.json", JSON.stringify({ issueTypes: [{ ...task, labelColor: "R&D ✨ team" }] }));
+
+      const result = runDevflow(["issue", "--type", "task", "--title", "t", "--body", "b", "--yes"], repo.path, env);
+
+      expect(result.exitCode).toBe(0);
+      const calls = ghCalls();
+      expect(calls).toContainEqual(["label", "create", "--color", "0e8a16", "--force", "--", "R&D ✨ team"]);
+      expect(calls.find((c) => c[0] === "issue" && c[1] === "create")).toContain("--label=R&D ✨ team");
+    });
   });
 
   describe("update banner", () => {

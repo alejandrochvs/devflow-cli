@@ -244,7 +244,7 @@ function ensureLabelsExist(labels: string[]): void {
         console.log(dim(`Creating label "${label}"...`));
         execFileSync(
           "gh",
-          ["label", "create", label, "--color", "0e8a16", "--force"],
+          ["label", "create", "--color", "0e8a16", "--force", "--", label],
           { stdio: ["pipe", "pipe", "pipe"] }
         );
       }
@@ -253,7 +253,7 @@ function ensureLabelsExist(labels: string[]): void {
         console.log(dim(`Creating label "${label}"...`));
         execFileSync(
           "gh",
-          ["label", "create", label, "--color", "0e8a16", "--force"],
+          ["label", "create", "--color", "0e8a16", "--force", "--", label],
           { stdio: ["pipe", "pipe", "pipe"] }
         );
       } catch {
