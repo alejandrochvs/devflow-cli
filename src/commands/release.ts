@@ -3,7 +3,7 @@ import { execFileSync } from "child_process";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
-import { checkGhInstalled, isOptionLike } from "../git.js";
+import { checkGhInstalled, isOptionLike, resolveCommit } from "../git.js";
 import {
   selectWithBack,
   confirmWithBack,
@@ -36,7 +36,9 @@ function getLastTag(): string | undefined {
 }
 
 function getCommitsSinceTag(tag?: string): CommitInfo[] {
-  const range = tag ? `${tag}..HEAD` : "HEAD";
+  const tagId = tag ? resolveCommit(tag) : undefined;
+  if (tag && !tagId) return [];
+  const range = tagId ? `${tagId}..HEAD` : "HEAD";
   try {
     const log = execFileSync("git", ["log", range, "--pretty=format:%H %s"], {
       encoding: "utf-8",

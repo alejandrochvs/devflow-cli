@@ -7,6 +7,35 @@ export function isOptionLike(ref: string): boolean {
   return ref.startsWith("-");
 }
 
+/**
+ * The commit a user- or config-provided revision (a PR base, a tag) names, as an object id, so it can
+ * be put in a range without git reading it as an option. undefined when it names no commit.
+ */
+export function resolveCommit(rev: string): string | undefined {
+  if (!rev || isOptionLike(rev)) return undefined;
+  try {
+    return execFileSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Throws unless `name` is a valid branch name that git cannot read as an option. */
+export function assertBranchName(name: string): void {
+  let valid = !isOptionLike(name);
+  if (valid) {
+    try {
+      execFileSync("git", ["check-ref-format", "--branch", name], { stdio: "ignore" });
+    } catch {
+      valid = false;
+    }
+  }
+  if (!valid) throw new Error(`Invalid branch name: ${JSON.stringify(name)}. Check the ticket, type and branchFormat.`);
+}
+
 export function getBranch(): string {
   return execFileSync("git", ["branch", "--show-current"], { encoding: "utf-8" }).trim();
 }
@@ -88,8 +117,10 @@ export function inferScope(): string | undefined {
 }
 
 export function getCommits(base: string): string[] {
+  const baseId = resolveCommit(base);
+  if (!baseId) return [];
   try {
-    const log = execFileSync("git", ["log", `${base}..HEAD`, "--format=%s"], { encoding: "utf-8" }).trim();
+    const log = execFileSync("git", ["log", `${baseId}..HEAD`, "--format=%s"], { encoding: "utf-8" }).trim();
     return log ? log.split("\n") : [];
   } catch {
     return [];

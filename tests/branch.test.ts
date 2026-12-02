@@ -88,4 +88,13 @@ describe("formatBranchName", () => {
     });
     expect(result).toBe("feat/login");
   });
+
+  // branch, issue and issues all name branches through formatBranchName, so it owns the check.
+  it.each([
+    ["{ticket}_{description}", "--upload-pack=x"],
+    ["{ticket}/{description}", "-b"],
+    ["{type}/{ticket}_{description}", "a..b"],
+  ])("refuses a %s name git would read as an option or reject (ticket %s)", (format, ticket) => {
+    expect(() => formatBranchName(format, { type: "feat", ticket, description: "thing" })).toThrow("Invalid branch name");
+  });
 });

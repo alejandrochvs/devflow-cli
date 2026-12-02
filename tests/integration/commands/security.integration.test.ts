@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { createTestRepo, type TestRepo } from "../helpers/git-fixture.js";
@@ -24,6 +24,32 @@ describe("security", () => {
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: repo.path, encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }).trim();
   const markers = () => readdirSync(repo.path).filter((f) => f.startsWith("PWNED"));
+  // A gh stub that answers like an authenticated gh and logs every argv, one JSON array per line.
+  const recordGh = () => {
+    writeFileSync(
+      join(sandbox, "bin", "gh"),
+      `#!${process.execPath}
+const a = process.argv.slice(2);
+require("fs").appendFileSync(${JSON.stringify(join(sandbox, "gh.log"))}, JSON.stringify(a) + "\\n");
+const j = a.join(" ");
+if (j.startsWith("issue create")) console.log("https://github.com/o/r/issues/12");
+else if (j.startsWith("label list") || j.startsWith("pr list")) console.log("[]");
+else if (j.startsWith("pr view")) process.exit(1);
+`,
+      { mode: 0o755 }
+    );
+    return () =>
+      existsSync(join(sandbox, "gh.log"))
+        ? readFileSync(join(sandbox, "gh.log"), "utf-8").trim().split("\n").map((l) => JSON.parse(l) as string[])
+        : [];
+  };
+  // A git shim in front of the real git that logs every argument devflow passes, one per line.
+  const recordGit = () => {
+    const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).trim();
+    const log = join(sandbox, "git-args.log");
+    writeFileSync(join(sandbox, "bin", "git"), `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+    return () => (existsSync(log) ? readFileSync(log, "utf-8").split("\n") : []);
+  };
 
   beforeEach(() => {
     repo = createTestRepo({ withConfig: true });
@@ -116,9 +142,9 @@ describe("security", () => {
     });
 
     it.each([
-      ["its entry file's content changes", () => repo.createFile("node_modules/devflow-plugin-ok/index.js", PLUGIN_SOURCE + "// changed\n")],
+      ["entry file's content changes", () => repo.createFile("node_modules/devflow-plugin-ok/index.js", PLUGIN_SOURCE + "// changed\n")],
       [
-        "its main points at another file",
+        "main points at another file",
         () => {
           repo.createFile("node_modules/devflow-plugin-ok/other.js", PLUGIN_SOURCE);
           repo.createFile(
@@ -128,7 +154,7 @@ describe("security", () => {
         },
       ],
       [
-        "its version changes",
+        "version changes",
         () =>
           repo.createFile(
             "node_modules/devflow-plugin-ok/package.json",
@@ -170,6 +196,30 @@ describe("security", () => {
 
       expect(markers()).toEqual([]);
       expect(result.stdout.startsWith("# devflow zsh completions")).toBe(true);
+    });
+  });
+
+  describe("option-like values never reach git as options", () => {
+    it("pr: a --base that looks like an option is not passed to git log", () => {
+      recordGh();
+      git("checkout", "-q", "-b", "feat/1_thing");
+      repo.commit("feat[1](core): work");
+
+      runDevflow(["pr", "--title", "t", "--summary", "s", "--base=--output=PWNED_BASE", "--yes", "--dry-run"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+    });
+
+    it("branch: a ticket that makes the branch name start with a dash is refused before git sees it", () => {
+      repo.createFile(".devflow/config.json", JSON.stringify({ branchFormat: "{ticket}_{description}" }));
+      const gitArgs = recordGit();
+
+      const result = runDevflow(["branch", "--type", "feat", "--ticket=--orphan=x", "--description", "thing", "--yes"], repo.path, env);
+
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr).toContain("Invalid branch name");
+      expect(gitArgs().filter((a) => a.startsWith("--orphan"))).toEqual([]);
+      expect(git("branch", "--list")).not.toContain("orphan");
     });
   });
 

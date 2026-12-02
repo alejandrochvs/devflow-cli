@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import { bold, dim, green, cyan } from "../colors.js";
-import { getDefaultBase, getBranch } from "../git.js";
+import { getDefaultBase, getBranch, resolveCommit } from "../git.js";
 import {
   selectWithBack,
   confirmWithBack,
@@ -8,9 +8,10 @@ import {
   BACK_VALUE,
 } from "../prompts.js";
 
-function getCommitsOnBranch(base: string): Array<{ hash: string; message: string }> {
+function getCommitsOnBranch(baseId: string | undefined): Array<{ hash: string; message: string }> {
+  if (!baseId) return [];
   try {
-    const log = execFileSync("git", ["log", `${base}..HEAD`, "--format=%H|%s"], { encoding: "utf-8" }).trim();
+    const log = execFileSync("git", ["log", `${baseId}..HEAD`, "--format=%H|%s"], { encoding: "utf-8" }).trim();
     if (!log) return [];
     return log.split("\n").map((line) => {
       const [hash, ...rest] = line.split("|");
@@ -34,7 +35,8 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
   try {
     const branch = getBranch();
     const base = getDefaultBase(branch);
-    const commits = getCommitsOnBranch(base);
+    const baseId = resolveCommit(base);
+    const commits = getCommitsOnBranch(baseId);
 
     if (commits.length < 2) {
       console.log("Need at least 2 commits on the branch to fixup.");
@@ -195,7 +197,7 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
           }
 
           if (autoSquash) {
-            execFileSync("git", ["rebase", "-i", "--autosquash", base], {
+            execFileSync("git", ["rebase", "-i", "--autosquash", baseId!], {
               stdio: "inherit",
               env: { ...process.env, GIT_SEQUENCE_EDITOR: "true" },
             });

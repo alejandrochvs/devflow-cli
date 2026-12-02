@@ -2,7 +2,7 @@ import { execFileSync } from "child_process";
 import { writeFileSync, existsSync, readFileSync } from "fs";
 import { confirm, input } from "@inquirer/prompts";
 import { bold, dim, green, cyan, gray } from "../colors.js";
-import { isOptionLike } from "../git.js";
+import { isOptionLike, resolveCommit } from "../git.js";
 import {
   inputWithBack,
   confirmWithBack,
@@ -27,7 +27,9 @@ function getLatestTag(): string | undefined {
 
 function getCommitsSinceTag(tag?: string): string[] {
   try {
-    const range = tag ? `${tag}..HEAD` : "HEAD";
+    const tagId = tag ? resolveCommit(tag) : undefined;
+    if (tag && !tagId) return [];
+    const range = tagId ? `${tagId}..HEAD` : "HEAD";
     const log = execFileSync("git", ["log", range, "--format=%s"], { encoding: "utf-8" }).trim();
     return log ? log.split("\n") : [];
   } catch {
