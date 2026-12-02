@@ -94,23 +94,26 @@ class LinksOutside extends Error {}
 
 /**
  * Every file of a package (path and content, symlinks by their target), in a stable order. Nested
- * node_modules are skipped; dependencies installed next to the plugin (hoisted) are not covered here.
- * A symlink must resolve inside the package, whose files are hashed here: one into the workspace would
- * let a checkout change the code it points at without changing the hash (throws LinksOutside).
+ * node_modules are not hashed, only checked for links; dependencies installed next to the plugin
+ * (hoisted) are not covered here. A symlink anywhere in the package, nested node_modules included, must
+ * resolve inside it: one into the workspace would let a checkout change the code it points at without
+ * changing the hash (throws LinksOutside).
  * Throws when anything can't be read, so the plugin is treated as unreadable rather than half-hashed.
  */
 function hashPackageDir(dir: string): string {
   const hash = createHash("sha256");
-  const walk = (rel: string) => {
+  const walk = (rel: string, hashed: boolean) => {
     const names = readdirSync(join(dir, rel)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     for (const name of names) {
       const path = rel ? `${rel}/${name}` : name;
       const stat = lstatSync(join(dir, path));
       if (stat.isSymbolicLink()) {
         if (!isInside(realpathSync(join(dir, path)), dir)) throw new LinksOutside();
-        hash.update(`link\0${path}\0${readlinkSync(join(dir, path))}\0`);
+        if (hashed) hash.update(`link\0${path}\0${readlinkSync(join(dir, path))}\0`);
       } else if (stat.isDirectory()) {
-        if (name !== "node_modules") walk(path);
+        walk(path, hashed && name !== "node_modules");
+      } else if (!hashed) {
+        continue;
       } else if (stat.isFile()) {
         const content = readFileSync(join(dir, path));
         hash.update(`file\0${path}\0${content.length}\0`).update(content);
@@ -119,7 +122,7 @@ function hashPackageDir(dir: string): string {
       }
     }
   };
-  walk("");
+  walk("", true);
   return hash.digest("hex");
 }
 

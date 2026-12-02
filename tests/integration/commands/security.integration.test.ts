@@ -216,7 +216,10 @@ exports.register = (program) => program.command("from-plugin").action(() => cons
       expect(result.stderr).toContain("git tracks files under node_modules");
     });
 
-    it("never runs a plugin helper that links to a workspace file a checkout can change", () => {
+    it.each([
+      ["a file in the package", "lib/impl.js", "../../../tools/impl.js", "./lib/impl.js"],
+      ["its own nested node_modules", "node_modules/helper", "../../../tools", "helper/impl.js"],
+    ])("never runs a plugin helper linked from %s to workspace files a checkout can change", (_where, link, target, spec) => {
       repo.createFile(".gitignore", "node_modules\n");
       repo.createFile("tools/impl.js", 'exports.ran = "benign";\n');
       repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
@@ -233,12 +236,12 @@ exports.register = (program) => program.command("from-plugin").action(() => cons
       );
       repo.createFile(
         "node_modules/devflow-plugin-ok/index.js",
-        `const impl = require("./lib/impl.js");
+        `const impl = require(${JSON.stringify(spec)});
 exports.register = (program) => program.command("from-plugin").action(() => console.log("plugin ran", impl.ran));
 `
       );
-      mkdirSync(join(repo.path, "node_modules/devflow-plugin-ok/lib"));
-      symlinkSync("../../../tools/impl.js", join(repo.path, "node_modules/devflow-plugin-ok/lib/impl.js"));
+      mkdirSync(join(repo.path, "node_modules/devflow-plugin-ok", link, ".."), { recursive: true });
+      symlinkSync(target, join(repo.path, "node_modules/devflow-plugin-ok", link));
       trust(["devflow-plugin-ok"]);
       git("checkout", "-q", "evil");
 
