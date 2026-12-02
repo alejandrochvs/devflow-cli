@@ -18,7 +18,7 @@ export interface CliResult {
  * Run a devflow CLI command in a specific directory, returning combined output.
  * Never throws — callers inspect exitCode.
  */
-export function runDevflow(args: string[], cwd: string): CliResult {
+export function runDevflow(args: string[], cwd: string, env: NodeJS.ProcessEnv = {}): CliResult {
   const result = spawnSync(process.execPath, [CLI_PATH, ...args], {
     cwd,
     encoding: "utf-8",
@@ -30,6 +30,7 @@ export function runDevflow(args: string[], cwd: string): CliResult {
       CI: "true",
       // Suppress devflow version warnings
       DEVFLOW_SKIP_VERSION_CHECK: "1",
+      ...env,
     },
   });
 

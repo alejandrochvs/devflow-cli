@@ -17,16 +17,18 @@ Plugins are automatically discovered from:
 
 ## Config-Based Loading
 
-When listed in the `plugins` array, devflow resolves and loads each plugin at startup. Plugins from both npm packages and local paths are supported:
+When listed in the `plugins` array, devflow resolves each plugin from the repository's `node_modules` and loads it at startup. Entries must be npm package names; paths are ignored.
 
-```json
-{
-  "plugins": [
-    "devflow-plugin-jira",
-    "./plugins/my-custom-plugin.js"
-  ]
-}
-```
+## Trust
+
+Plugin names come from files in the repository you are working in, and loading a plugin runs its code. devflow therefore loads nothing until you have trusted the repository's plugin list:
+
+- The first time devflow runs in a terminal in a repository that lists plugins, it shows the list and asks whether to trust it. The answer is stored in `~/.devflow/trusted-plugins.json`, keyed by the repository path and the exact plugin list.
+- If the list changes (a plugin is added, removed or renamed), devflow asks again.
+- Non-interactive runs (no terminal, or `CI` set) never trust a list on their own: untrusted plugins are skipped with a warning. Run devflow once in a terminal to approve them.
+- `devflow completions` never loads plugins.
+
+Trust covers the plugin names, not their code: updating an installed plugin does not ask again.
 
 ## Writing a Plugin
 

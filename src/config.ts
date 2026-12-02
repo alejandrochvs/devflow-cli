@@ -359,7 +359,7 @@ export function validateConfig(raw: Record<string, unknown>): ConfigWarning[] {
   const validFields = [
     "extends", "ticketBaseUrl", "scopes", "branchTypes", "commitTypes",
     "checklist", "commitFormat", "prTemplate", "prReviewers",
-    "preset", "branchFormat", "issueTypes", "ticketProvider", "project",
+    "preset", "branchFormat", "issueTypes", "ticketProvider", "project", "plugins",
   ];
 
   for (const key of Object.keys(raw)) {
