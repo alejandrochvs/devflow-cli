@@ -168,7 +168,7 @@ export async function worktreeCommand(options: WorktreeOptions = {}): Promise<vo
             // Check if branch exists
             let branchExists = false;
             try {
-              execFileSync("git", ["rev-parse", "--verify", "--end-of-options", branchName.trim()], { stdio: "ignore" });
+              execFileSync("git", ["rev-parse", "--verify", branchName.trim()], { stdio: "ignore" });
               branchExists = true;
             } catch {
               // Branch doesn't exist

@@ -268,6 +268,7 @@ describe("loadConfig drops values that would become command arguments unless the
       issueTypes: [
         { ...SCRUM_PRESET.issueTypes[0] },
         { ...SCRUM_PRESET.issueTypes[1], labelColor: 'x";cmd;"' },
+        { ...SCRUM_PRESET.issueTypes[2], labelColor: undefined },
       ],
     });
 
@@ -275,7 +276,7 @@ describe("loadConfig drops values that would become command arguments unless the
     expect(config.scopes.map((s) => s.value)).toEqual(["auth"]);
     expect(config.branchTypes).toEqual(["feat"]);
     expect(config.commitTypes.map((t) => t.value)).toEqual(["fix"]);
-    expect(config.issueTypes.map((t) => t.value)).toEqual([SCRUM_PRESET.issueTypes[0].value]);
+    expect(config.issueTypes.map((t) => t.value)).toEqual([SCRUM_PRESET.issueTypes[0].value, SCRUM_PRESET.issueTypes[2].value]);
   });
 
   it.each(["scrum", "kanban", "simple"] as const)("keeps every built-in value of the %s preset", (preset) => {

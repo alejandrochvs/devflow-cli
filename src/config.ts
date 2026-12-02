@@ -513,7 +513,10 @@ function sanitizeConfig(raw: Record<string, unknown>): Record<string, unknown> {
     issueTypes: keepValid<{ value: unknown; branchType: unknown; labelColor: unknown }>(
       "issueTypes",
       raw.issueTypes,
-      (t) => isName(t.value) && isName(t.branchType) && typeof t.labelColor === "string" && LABEL.test(t.labelColor)
+      (t) =>
+        isName(t.value) &&
+        isName(t.branchType) &&
+        (t.labelColor === undefined || (typeof t.labelColor === "string" && LABEL.test(t.labelColor)))
     ),
   };
 }
