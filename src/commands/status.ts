@@ -1,11 +1,11 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig } from "../config.js";
 import { bold, dim, cyan, green, yellow, gray } from "../colors.js";
 import { getBranch, parseBranch, getDefaultBase, getCommits, isGhInstalled } from "../git.js";
 
 function getPrInfo(): { url: string; number: number; state: string } | undefined {
   try {
-    const result = execSync("gh pr view --json url,number,state", {
+    const result = execFileSync("gh", ["pr", "view", "--json", "url,number,state"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -16,9 +16,9 @@ function getPrInfo(): { url: string; number: number; state: string } | undefined
 }
 
 function getUncommittedCount(): { staged: number; unstaged: number; untracked: number } {
-  const staged = execSync("git diff --cached --name-only", { encoding: "utf-8" }).trim();
-  const unstaged = execSync("git diff --name-only", { encoding: "utf-8" }).trim();
-  const untracked = execSync("git ls-files --others --exclude-standard", { encoding: "utf-8" }).trim();
+  const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf-8" }).trim();
+  const unstaged = execFileSync("git", ["diff", "--name-only"], { encoding: "utf-8" }).trim();
+  const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], { encoding: "utf-8" }).trim();
 
   return {
     staged: staged ? staged.split("\n").length : 0,

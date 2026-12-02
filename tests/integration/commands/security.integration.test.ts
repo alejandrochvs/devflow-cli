@@ -100,4 +100,52 @@ describe("security", () => {
       expect(result.stdout.startsWith("# devflow zsh completions")).toBe(true);
     });
   });
+
+  describe("no shell interpretation of repo-controlled text", () => {
+    it("status: a fetched remote branch name is not run as a command", () => {
+      git("update-ref", "refs/remotes/origin/x;touch${IFS}PWNED_REF", "HEAD");
+
+      runDevflow(["status"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+    });
+
+    it("changelog: a tag name is not run as a command", () => {
+      git("tag", "v1;touch${IFS}PWNED_TAG");
+      repo.commit("feat[1](core): after tag");
+
+      runDevflow(["changelog", "--dry-run"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+    });
+
+    it("commit: message, branch ticket and file name are passed to git literally", () => {
+      git("checkout", "-b", "feat/$(touch${IFS}PWNEDTICKET)_x");
+      const file = "$(touch PWNED_FILE).txt";
+      repo.createFile(file, "content");
+      const message = "add `touch PWNED_BACKTICK` and $(touch PWNED_MSG)";
+
+      const result = runDevflow(
+        ["commit", "--type", "feat", "--scope", "core", "--message", message, "--files", file, "--yes"],
+        repo.path,
+        env
+      );
+
+      expect(markers()).toEqual([]);
+      expect(result.exitCode).toBe(0);
+      expect(git("log", "-1", "--format=%s")).toBe(`feat[$(touch\${IFS}PWNEDTICKET)](core): ${message}`);
+      expect(git("show", "--name-only", "--format=", "HEAD")).toBe(file);
+    });
+
+    it("amend: the new message is passed to git literally", () => {
+      repo.commit("feat[1](core): first");
+      const message = "fix $(touch PWNED_AMEND)";
+
+      const result = runDevflow(["amend", "--type", "fix", "--scope", "core", "--message", message, "--yes"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.exitCode).toBe(0);
+      expect(git("log", "-1", "--format=%s")).toContain(message);
+    });
+  });
 });

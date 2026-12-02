@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
 
 interface CommitStat {
@@ -9,8 +9,9 @@ interface CommitStat {
 
 function getCommitStats(limit: number = 100): CommitStat[] {
   try {
-    const result = execSync(
-      `git log --pretty=format:"%s|%an" -${limit}`,
+    const result = execFileSync(
+      "git",
+      ["log", "--pretty=format:%s|%an", `-${limit}`],
       { encoding: "utf-8" }
     ).trim();
     if (!result) return [];
@@ -100,12 +101,13 @@ export function statsCommand(): void {
   // Activity
   console.log("");
   try {
-    const firstCommit = execSync("git log --reverse --format=%ar | head -1", {
+    const firstCommit = execFileSync("git", ["log", "--reverse", "--format=%ar"], {
       encoding: "utf-8",
-      shell: "/bin/bash",
-    }).trim();
-    const totalCommits = execSync("git rev-list --count HEAD", { encoding: "utf-8" }).trim();
-    const branches = execSync("git branch | wc -l", { encoding: "utf-8", shell: "/bin/bash" }).trim();
+    }).split("\n")[0].trim();
+    const totalCommits = execFileSync("git", ["rev-list", "--count", "HEAD"], { encoding: "utf-8" }).trim();
+    const branches = String(
+      execFileSync("git", ["branch", "--format=%(refname)"], { encoding: "utf-8" }).split("\n").filter(Boolean).length
+    );
 
     console.log(bold("  Summary"));
     console.log(`  ${dim("Total commits:")}  ${cyan(totalCommits)}`);

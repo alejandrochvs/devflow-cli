@@ -1,9 +1,9 @@
 import { select, confirm, input } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
-import { checkGhInstalled } from "../git.js";
+import { checkGhInstalled, isOptionLike } from "../git.js";
 import {
   selectWithBack,
   confirmWithBack,
@@ -25,10 +25,11 @@ function getCurrentVersion(cwd: string): string {
 
 function getLastTag(): string | undefined {
   try {
-    return execSync("git describe --tags --abbrev=0", {
+    const tag = execFileSync("git", ["describe", "--tags", "--abbrev=0"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
+    return isOptionLike(tag) ? undefined : tag;
   } catch {
     return undefined;
   }
@@ -37,7 +38,7 @@ function getLastTag(): string | undefined {
 function getCommitsSinceTag(tag?: string): CommitInfo[] {
   const range = tag ? `${tag}..HEAD` : "HEAD";
   try {
-    const log = execSync(`git log ${range} --pretty=format:"%H %s"`, {
+    const log = execFileSync("git", ["log", range, "--pretty=format:%H %s"], {
       encoding: "utf-8",
     }).trim();
     if (!log) return [];
@@ -261,16 +262,16 @@ export async function releaseCommand(options: ReleaseOptions = {}): Promise<void
     console.log(green("✓ Updated CHANGELOG.md"));
 
     // 3. Commit
-    execSync("git add package.json CHANGELOG.md", { stdio: "ignore" });
-    execSync(`git commit -m ${JSON.stringify(`${newVersion}`)}`, { stdio: "ignore" });
+    execFileSync("git", ["add", "package.json", "CHANGELOG.md"], { stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", newVersion], { stdio: "ignore" });
     console.log(green("✓ Created release commit"));
 
     // 4. Tag
-    execSync(`git tag v${newVersion}`, { stdio: "ignore" });
+    execFileSync("git", ["tag", `v${newVersion}`], { stdio: "ignore" });
     console.log(green(`✓ Tagged v${newVersion}`));
 
     // 5. Push
-    execSync("git push origin HEAD --tags", { stdio: "inherit" });
+    execFileSync("git", ["push", "origin", "HEAD", "--tags"], { stdio: "inherit" });
     console.log(green("✓ Pushed to remote"));
 
     // 6. Create GitHub release (auto-create with --yes)
@@ -282,8 +283,9 @@ export async function releaseCommand(options: ReleaseOptions = {}): Promise<void
     const createRelease = createReleaseResult === true;
 
     if (createRelease) {
-      execSync(
-        `gh release create v${newVersion} --title "v${newVersion}" --notes-file -`,
+      execFileSync(
+        "gh",
+        ["release", "create", `v${newVersion}`, `--title=v${newVersion}`, "--notes-file", "-"],
         { input: notes, stdio: ["pipe", "inherit", "inherit"] }
       );
       console.log(green(`\n✓ Released v${newVersion}`));

@@ -1,5 +1,5 @@
 import { select, confirm, input } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
 import { checkGhInstalled } from "../git.js";
 import {
@@ -26,8 +26,7 @@ interface PrInfo {
 
 function listOpenPrs(): PrInfo[] {
   try {
-    const result = execSync(
-      "gh pr list --state open --json number,title,headRefName,author,additions,deletions,reviewDecision",
+    const result = execFileSync("gh", ["pr", "list", "--state", "open", "--json", "number,title,headRefName,author,additions,deletions,reviewDecision"],
       { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] }
     ).trim();
     return JSON.parse(result);
@@ -38,7 +37,7 @@ function listOpenPrs(): PrInfo[] {
 
 function getPrDiffStat(number: number): string {
   try {
-    return execSync(`gh pr diff ${number} --stat`, {
+    return execFileSync("gh", ["pr", "diff", String(number), "--stat"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -152,7 +151,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
 
           switch (selectedAction) {
             case "checkout":
-              execSync(`gh pr checkout ${pr.number}`, { stdio: "inherit" });
+              execFileSync("gh", ["pr", "checkout", String(pr.number)], { stdio: "inherit" });
               console.log(green(`✓ Checked out ${pr.headRefName}`));
               currentStep = "done";
               break;
@@ -169,10 +168,8 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
               }
 
               const approveBody = approveBodyResult as string;
-              const approveFlag = approveBody.trim()
-                ? `--body ${JSON.stringify(approveBody.trim())}`
-                : "";
-              execSync(`gh pr review ${pr.number} --approve ${approveFlag}`, { stdio: "inherit" });
+              const approveArgs = approveBody.trim() ? [`--body=${approveBody.trim()}`] : [];
+              execFileSync("gh", ["pr", "review", String(pr.number), "--approve", ...approveArgs], { stdio: "inherit" });
               console.log(green(`✓ Approved #${pr.number}`));
               currentStep = "done";
               break;
@@ -195,7 +192,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
                 console.error("Comment is required.");
                 process.exit(1);
               }
-              execSync(`gh pr comment ${pr.number} --body ${JSON.stringify(comment.trim())}`, {
+              execFileSync("gh", ["pr", "comment", String(pr.number), `--body=${comment.trim()}`], {
                 stdio: "inherit",
               });
               console.log(green("✓ Comment added"));
@@ -220,8 +217,9 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
                 console.error("Description is required.");
                 process.exit(1);
               }
-              execSync(
-                `gh pr review ${pr.number} --request-changes --body ${JSON.stringify(changesBody.trim())}`,
+              execFileSync(
+                "gh",
+                ["pr", "review", String(pr.number), "--request-changes", `--body=${changesBody.trim()}`],
                 { stdio: "inherit" }
               );
               console.log(yellow(`✓ Requested changes on #${pr.number}`));
@@ -230,7 +228,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
             }
 
             case "view":
-              execSync(`gh pr view ${pr.number} --web`, { stdio: "inherit" });
+              execFileSync("gh", ["pr", "view", String(pr.number), "--web"], { stdio: "inherit" });
               currentStep = "done";
               break;
 

@@ -1,4 +1,4 @@
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { yellow } from "../colors.js";
 import { ProjectConfig } from "../config.js";
 
@@ -50,7 +50,7 @@ function executeGraphQL<T>(query: string): T | undefined {
 
 export function getRepoInfo(): RepoInfo | undefined {
   try {
-    const result = execSync("gh repo view --json owner,name,isInOrganization", {
+    const result = execFileSync("gh", ["repo", "view", "--json", "owner,name,isInOrganization"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();
@@ -67,7 +67,7 @@ export function getRepoInfo(): RepoInfo | undefined {
 
 export function getCurrentUser(): string | undefined {
   try {
-    const result = execSync("gh api user --jq '.login'", {
+    const result = execFileSync("gh", ["api", "user", "--jq", ".login"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();

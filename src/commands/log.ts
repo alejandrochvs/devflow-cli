@@ -1,4 +1,4 @@
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
 import { getDefaultBase, getBranch } from "../git.js";
 import { selectWithBack, BACK_VALUE } from "../prompts.js";
@@ -15,7 +15,7 @@ function getLog(base: string, limit: number = 20): LogEntry[] {
   try {
     const format = "%H|%h|%s|%an|%ar";
     const range = base ? `${base}..HEAD` : `HEAD~${limit}..HEAD`;
-    const result = execSync(`git log ${range} --pretty=format:"${format}" -${limit}`, {
+    const result = execFileSync("git", ["log", range, `--pretty=format:${format}`, `-${limit}`], {
       encoding: "utf-8",
     }).trim();
     if (!result) return [];
@@ -76,7 +76,7 @@ export async function logCommand(): Promise<void> {
           const entry = entries.find((e) => e.hash === selectedHash)!;
 
           // Show commit detail
-          const detail = execSync(`git show --stat ${selectedHash} --format="%B"`, {
+          const detail = execFileSync("git", ["show", "--stat", selectedHash, "--format=%B"], {
             encoding: "utf-8",
           }).trim();
           console.log(`\n${dim(detail)}\n`);

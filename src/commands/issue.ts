@@ -1,5 +1,5 @@
 import { select, input, confirm, editor } from "@inquirer/prompts";
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig, IssueType, IssueField } from "../config.js";
 import { bold, dim, green, cyan, gray } from "../colors.js";
 import { checkGhInstalled } from "../git.js";
@@ -449,10 +449,11 @@ export async function issueCommand(options: IssueOptions = {}): Promise<void> {
     }
 
     // Create the issue using gh CLI
-    const labelArg = labels.length > 0 ? `--label "${labels.join(",")}"` : "";
-    const cmd = `gh issue create --title ${JSON.stringify(title)} --body-file - ${labelArg}`;
-
-    const result = execSync(cmd, { input: body, encoding: "utf-8" }).trim();
+    const result = execFileSync(
+      "gh",
+      ["issue", "create", `--title=${title}`, "--body-file", "-", ...labels.map((l) => `--label=${l}`)],
+      { input: body, encoding: "utf-8" }
+    ).trim();
 
     // Extract issue number from URL (format: https://github.com/owner/repo/issues/123)
     const issueUrlMatch = result.match(/\/issues\/(\d+)/);

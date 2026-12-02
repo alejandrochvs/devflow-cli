@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { bold, dim, green, red, yellow, gray } from "../colors.js";
@@ -9,9 +9,9 @@ interface Check {
   detail?: string;
 }
 
-function checkCommand(cmd: string): string | undefined {
+function checkCommand(file: string, ...args: string[]): string | undefined {
   try {
-    return execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] }).trim();
+    return execFileSync(file, args, { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
@@ -24,14 +24,14 @@ export async function doctorCommand(): Promise<void> {
   console.log(`\n${dim("───")} ${bold("devflow doctor")} ${dim("───")}\n`);
 
   // 1. Git
-  const gitVersion = checkCommand("git --version");
+  const gitVersion = checkCommand("git", "--version");
   checks.push(gitVersion
     ? { name: "git", status: "ok", detail: gitVersion.replace("git version ", "") }
     : { name: "git", status: "error", detail: "Not installed" }
   );
 
   // 2. Node
-  const nodeVersion = checkCommand("node --version");
+  const nodeVersion = checkCommand("node", "--version");
   if (nodeVersion) {
     const major = parseInt(nodeVersion.replace("v", "").split(".")[0], 10);
     checks.push(major >= 20
@@ -43,7 +43,7 @@ export async function doctorCommand(): Promise<void> {
   }
 
   // 3. GitHub CLI
-  const ghVersion = checkCommand("gh --version");
+  const ghVersion = checkCommand("gh", "--version");
   if (ghVersion) {
     const version = ghVersion.split("\n")[0];
     checks.push({ name: "gh (GitHub CLI)", status: "ok", detail: version.replace("gh version ", "").split(" ")[0] });
@@ -53,7 +53,7 @@ export async function doctorCommand(): Promise<void> {
 
   // 4. gh auth
   if (ghVersion) {
-    const ghAuth = checkCommand("gh auth status");
+    const ghAuth = checkCommand("gh", "auth", "status");
     checks.push(ghAuth
       ? { name: "gh auth", status: "ok", detail: "Authenticated" }
       : { name: "gh auth", status: "warning", detail: "Not authenticated (run: gh auth login)" }
@@ -61,7 +61,7 @@ export async function doctorCommand(): Promise<void> {
   }
 
   // 5. Git repo
-  const isRepo = checkCommand("git rev-parse --is-inside-work-tree");
+  const isRepo = checkCommand("git", "rev-parse", "--is-inside-work-tree");
   checks.push(isRepo === "true"
     ? { name: "git repository", status: "ok" }
     : { name: "git repository", status: "error", detail: "Not inside a git repository" }

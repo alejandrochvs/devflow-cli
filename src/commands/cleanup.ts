@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, red, yellow, gray } from "../colors.js";
 import { deleteTestPlan } from "../test-plan.js";
 import { getRepoDefaultBranch } from "../git.js";
@@ -7,7 +7,7 @@ import { checkboxWithBack, confirmWithBack, BACK_VALUE } from "../prompts.js";
 function getMergedBranches(): string[] {
   try {
     const defaultBranch = getRepoDefaultBranch();
-    const result = execSync(`git branch --merged ${defaultBranch}`, { encoding: "utf-8" }).trim();
+    const result = execFileSync("git", ["branch", "--merged", defaultBranch], { encoding: "utf-8" }).trim();
     return result
       .split("\n")
       .map((b) => b.trim())
@@ -20,7 +20,7 @@ function getMergedBranches(): string[] {
 function getGoneBranches(): string[] {
   try {
     // Branches whose remote tracking branch is gone
-    const result = execSync("git branch -vv", { encoding: "utf-8" }).trim();
+    const result = execFileSync("git", ["branch", "-vv"], { encoding: "utf-8" }).trim();
     return result
       .split("\n")
       .filter((line) => line.includes(": gone]"))
@@ -46,7 +46,7 @@ export async function cleanupCommand(options: CleanupOptions = {}): Promise<void
     // Fetch latest remote state
     console.log(dim("Fetching remote state..."));
     try {
-      execSync("git fetch --prune", { stdio: "ignore" });
+      execFileSync("git", ["fetch", "--prune"], { stdio: "ignore" });
     } catch {
       console.log(yellow("⚠ Could not fetch from remote."));
     }
@@ -111,7 +111,7 @@ export async function cleanupCommand(options: CleanupOptions = {}): Promise<void
         console.log(dim(`[dry-run] Would delete: ${branch}`));
       } else {
         try {
-          execSync(`git branch -d ${branch}`, { stdio: "ignore" });
+          execFileSync("git", ["branch", "-d", branch], { stdio: "ignore" });
           deleteTestPlan(branch);
           console.log(`${green("✓")} Deleted ${branch}`);
         } catch {
@@ -131,7 +131,7 @@ export async function cleanupCommand(options: CleanupOptions = {}): Promise<void
               force = forceResult === true;
             }
             if (force) {
-              execSync(`git branch -D ${branch}`, { stdio: "ignore" });
+              execFileSync("git", ["branch", "-D", branch], { stdio: "ignore" });
               deleteTestPlan(branch);
               console.log(`${yellow("✓")} Force deleted ${branch}`);
             } else {

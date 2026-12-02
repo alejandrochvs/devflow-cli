@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, yellow } from "../colors.js";
 import { confirmWithBack } from "../prompts.js";
 
@@ -11,14 +11,14 @@ export async function undoCommand(options: UndoOptions = {}): Promise<void> {
   try {
     // Check if there are commits to undo
     try {
-      execSync("git log -1 --format=%H", { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] });
+      execFileSync("git", ["log", "-1", "--format=%H"], { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] });
     } catch {
       console.log("No commits to undo.");
       return;
     }
 
-    const lastMessage = execSync("git log -1 --format=%s", { encoding: "utf-8" }).trim();
-    const lastFiles = execSync("git diff-tree --no-commit-id --name-only -r HEAD", { encoding: "utf-8" }).trim();
+    const lastMessage = execFileSync("git", ["log", "-1", "--format=%s"], { encoding: "utf-8" }).trim();
+    const lastFiles = execFileSync("git", ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], { encoding: "utf-8" }).trim();
 
     console.log(`\n${dim("───")} ${bold("Undo Last Commit")} ${dim("───")}\n`);
     console.log(`${dim("Message:")} ${yellow(lastMessage)}`);
@@ -46,7 +46,7 @@ export async function undoCommand(options: UndoOptions = {}): Promise<void> {
       }
     }
 
-    execSync("git reset --soft HEAD~1", { stdio: "inherit" });
+    execFileSync("git", ["reset", "--soft", "HEAD~1"], { stdio: "inherit" });
     console.log(green("✓ Commit undone. Changes are staged."));
   } catch (error) {
     if ((error as Error).name === "ExitPromptError") {
