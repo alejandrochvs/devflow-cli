@@ -216,10 +216,10 @@ else if (j.startsWith("pr view")) process.exit(1);
 
       const result = runDevflow(["branch", "--type", "feat", "--ticket=--orphan=x", "--description", "thing", "--yes"], repo.path, env);
 
-      expect(result.exitCode).not.toBe(0);
-      expect(result.stderr).toContain("Invalid branch name");
       expect(gitArgs().filter((a) => a.startsWith("--orphan"))).toEqual([]);
       expect(git("branch", "--list")).not.toContain("orphan");
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr).toContain("Invalid branch name");
     });
   });
 
