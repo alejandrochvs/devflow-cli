@@ -243,7 +243,7 @@ export async function loadPlugins(program: Command, cwd: string = process.cwd())
   const resolved = names.map((name) => resolvePlugin(cwd, name));
   for (const p of resolved) {
     if (p.problem && p.problem !== "not installed") {
-      console.error(yellow(`⚠ Not loading plugin ${p.name}: ${p.problem}${p.dir ? ` (${p.dir})` : ""}.`));
+      console.error(yellow(`⚠ Not loading plugin ${p.name}: ${p.problem}${p.dir ? ` (${printable(p.dir)})` : ""}.`));
     }
   }
   const loadable = resolved.filter((p) => !p.problem);
