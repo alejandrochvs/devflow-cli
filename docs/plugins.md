@@ -25,7 +25,7 @@ Plugin names come from files in the repository you are working in, and loading a
 
 - The first time devflow runs in a terminal in a repository that lists plugins, it shows each plugin with its version and location and asks whether to trust them. The answer is stored in `~/.devflow/trusted-plugins.json`.
 - The answer covers this checkout (its path, root commit and `origin` URL) and, in order, what each plugin resolves to: its directory, the `name` and `version` in its `package.json`, and its entry file and that file's SHA-256. If any of these changes (a plugin is added, removed, updated or edited, or a different repository is cloned at the same path), devflow asks again.
-- A plugin whose package directory or entry file resolves outside the repository's `node_modules` (for example a symlink made by `npm link`) is never loaded.
+- A plugin whose package directory or entry file resolves outside the repository's `node_modules` is never loaded. That includes symlinks made by `npm link` and workspace packages that `node_modules` links to from elsewhere in the repository (for example `packages/`); install such a plugin as a package instead.
 - Non-interactive runs (no terminal, or `CI` set) never trust plugins on their own: untrusted plugins are skipped with a warning. Run devflow once in a terminal to approve them.
 - `devflow completions` never loads plugins.
 
