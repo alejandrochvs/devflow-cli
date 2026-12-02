@@ -23,12 +23,13 @@ When listed in the `plugins` array, devflow resolves each plugin from the reposi
 
 Plugin names come from files in the repository you are working in, and loading a plugin runs its code. devflow therefore loads nothing until you have trusted the repository's plugin list:
 
-- The first time devflow runs in a terminal in a repository that lists plugins, it shows the list and asks whether to trust it. The answer is stored in `~/.devflow/trusted-plugins.json`, keyed by the repository path and the exact plugin list.
-- If the list changes (a plugin is added, removed or renamed), devflow asks again.
-- Non-interactive runs (no terminal, or `CI` set) never trust a list on their own: untrusted plugins are skipped with a warning. Run devflow once in a terminal to approve them.
+- The first time devflow runs in a terminal in a repository that lists plugins, it shows each plugin with its version and location and asks whether to trust them. The answer is stored in `~/.devflow/trusted-plugins.json`.
+- The answer covers this checkout (its path, root commit and `origin` URL) and, in order, what each plugin resolves to: its directory, the `name` and `version` in its `package.json`, and its entry file and that file's SHA-256. If any of these changes (a plugin is added, removed, updated or edited, or a different repository is cloned at the same path), devflow asks again.
+- A plugin whose package directory or entry file resolves outside the repository's `node_modules` (for example a symlink made by `npm link`) is never loaded.
+- Non-interactive runs (no terminal, or `CI` set) never trust plugins on their own: untrusted plugins are skipped with a warning. Run devflow once in a terminal to approve them.
 - `devflow completions` never loads plugins.
 
-Trust covers the plugin names, not their code: updating an installed plugin does not ask again.
+The hash covers the entry file only, not other files the plugin imports.
 
 ## Writing a Plugin
 

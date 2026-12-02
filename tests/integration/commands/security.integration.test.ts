@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { createTestRepo, type TestRepo } from "../helpers/git-fixture.js";
@@ -63,20 +63,32 @@ describe("security", () => {
       expect(result.stderr).toContain("devflow-plugin-evil");
     });
 
-    it("loads a plugin the user trusted for this repo, until the plugin list changes", () => {
-      const install = (name: string) => {
-        repo.createFile(`node_modules/${name}/package.json`, JSON.stringify({ name, main: "index.js" }));
-        repo.createFile(`node_modules/${name}/index.js`, PLUGIN_SOURCE);
-      };
-      install("devflow-plugin-ok");
-      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+    const install = (name: string) => {
+      repo.createFile(`node_modules/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", main: "index.js" }));
+      repo.createFile(`node_modules/${name}/index.js`, PLUGIN_SOURCE);
+    };
+    // What the user's "yes" in the trust prompt stores, for the checkout and plugins as they are now.
+    const trust = (plugins: string[]) => {
       const home = process.env.HOME;
       process.env.HOME = env.HOME;
       try {
-        setPluginTrust(repo.path, ["devflow-plugin-ok"], true);
+        setPluginTrust(repo.path, plugins, true);
       } finally {
         process.env.HOME = home;
       }
+    };
+    const trustOk = () => {
+      install("devflow-plugin-ok");
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+      trust(["devflow-plugin-ok"]);
+      expect(runDevflow(["from-plugin"], repo.path, env).stdout).toContain("plugin ran");
+      rmSync(join(repo.path, "PWNED_PLUGIN"));
+    };
+
+    it("loads a plugin the user trusted for this repo, until the plugin list changes", () => {
+      install("devflow-plugin-ok");
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+      trust(["devflow-plugin-ok"]);
 
       expect(runDevflow(["from-plugin"], repo.path, env).stdout).toContain("plugin ran");
 
@@ -87,6 +99,66 @@ describe("security", () => {
       const result = runDevflow(["from-plugin"], repo.path, env);
       expect(markers()).toEqual([]);
       expect(result.stderr).toContain("devflow-plugin-new");
+    });
+
+    it("asks again when a different clone sits at the same path", () => {
+      trustOk();
+      // Another repository (its own root commit and origin) re-created in the trusted directory
+      rmSync(join(repo.path, ".git"), { recursive: true, force: true });
+      git("init", "-q");
+      git("-c", "user.email=other@test", "-c", "user.name=Other", "commit", "-q", "--allow-empty", "-m", "a different root commit");
+      git("remote", "add", "origin", "https://example.invalid/someone-else/repo.git");
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stderr).toContain("devflow-plugin-ok");
+    });
+
+    it.each([
+      ["its entry file's content changes", () => repo.createFile("node_modules/devflow-plugin-ok/index.js", PLUGIN_SOURCE + "// changed\n")],
+      [
+        "its main points at another file",
+        () => {
+          repo.createFile("node_modules/devflow-plugin-ok/other.js", PLUGIN_SOURCE);
+          repo.createFile(
+            "node_modules/devflow-plugin-ok/package.json",
+            JSON.stringify({ name: "devflow-plugin-ok", version: "1.0.0", main: "other.js" })
+          );
+        },
+      ],
+      [
+        "its version changes",
+        () =>
+          repo.createFile(
+            "node_modules/devflow-plugin-ok/package.json",
+            JSON.stringify({ name: "devflow-plugin-ok", version: "1.0.1", main: "index.js" })
+          ),
+      ],
+    ])("asks again when a trusted plugin's %s", (_change, change) => {
+      trustOk();
+      change();
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stderr).toContain("devflow-plugin-ok");
+    });
+
+    it("never loads a plugin whose package links outside node_modules, even when trusted", () => {
+      const outside = join(sandbox, "outside-pkg");
+      mkdirSync(outside);
+      writeFileSync(join(outside, "package.json"), JSON.stringify({ name: "devflow-plugin-link", version: "1.0.0", main: "index.js" }));
+      writeFileSync(join(outside, "index.js"), PLUGIN_SOURCE);
+      mkdirSync(join(repo.path, "node_modules"));
+      symlinkSync(outside, join(repo.path, "node_modules", "devflow-plugin-link"));
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-link"] }));
+      trust(["devflow-plugin-link"]);
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stderr).toContain("devflow-plugin-link");
     });
 
     it("stays silent for completions, whose stdout is eval'd by the shell", () => {
