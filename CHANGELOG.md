@@ -1,6 +1,56 @@
 # Changelog
 
 
+
+## [1.9.0] - 2026-12-02
+
+### Features
+
+- apply Pebble brand to VitePress site (#34)
+
+### Bug Fixes
+
+- refuse plugin links that leave the package from nested node_modules
+- stage picked files as literal names, not pathspecs
+- refuse plugins with symlinks that leave the package
+- print a refused plugin's path without control characters
+- keep config names with emoji, spaces and &; pass labels to gh after --
+- resolve revisions without --end-of-options
+- show only a semver plugin version in the trust prompt
+- refuse plugins when git tracks node_modules; hash whole plugin packages
+- create issues of a type without a label with no label
+- keep option-like branch names and revisions away from git
+- bind plugin trust to the checkout and the resolved packages
+- accept managed-user reviewer logins with an underscore
+- keep issue types without labelColor; drop --end-of-options
+- print the update banner to stderr and accept only semver
+- run git and gh without a shell
+- drop config values that are not plain names
+- load repo plugins only after the user trusts them
+- fix mobile hero layout overflow and hero card label (#35)
+- fix demo tape sequences and add real tape execution to CI (#33)
+
+### Documentation
+
+- say that plugins need an untracked node_modules
+- say that linked workspace plugins are not loaded
+
+### Tests
+
+- check git's argv before the message in the branch-name test
+
+### Chores
+
+- pin GitHub Actions to commit SHAs
+- stop tracking node_modules
+- migrate docs deployment from GitHub Pages to Vercel\n\nRefs: #31 (#32)
+- fix release-publish skill: npm publish is automated via publish.yml
+- add release-publish Claude Code skill
+
+### Other
+
+- Merge pull request #36 from alejandrochvs/sec/plugin-trust-and-exec
+
 ## [1.8.0] - 2026-04-27
 
 ### Features
