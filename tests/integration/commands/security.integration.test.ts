@@ -11,6 +11,7 @@ import { tmpdir } from "os";
 import { createTestRepo, type TestRepo } from "../helpers/git-fixture.js";
 import { runDevflow } from "../helpers/cli-runner.js";
 import { setPluginTrust } from "../../../src/plugins.js";
+import { SCRUM_PRESET } from "../../../src/config.js";
 
 const PLUGIN_SOURCE = `require("fs").writeFileSync(require("path").join(process.cwd(), "PWNED_PLUGIN"), "x");
 exports.register = function (program) { program.command("from-plugin").action(() => console.log("plugin ran")); };
@@ -220,6 +221,21 @@ else if (j.startsWith("pr view")) process.exit(1);
       expect(git("branch", "--list")).not.toContain("orphan");
       expect(result.exitCode).not.toBe(0);
       expect(result.stderr).toContain("Invalid branch name");
+    });
+  });
+
+  describe("issue", () => {
+    it("creates an issue of a type without a label with no label argument", () => {
+      const ghCalls = recordGh();
+      const { labelColor: _none, ...task } = SCRUM_PRESET.issueTypes.find((t) => t.value === "task")!;
+      repo.createFile(".devflow/config.json", JSON.stringify({ issueTypes: [task] }));
+
+      const result = runDevflow(["issue", "--type", "task", "--title", "t", "--body", "b", "--yes"], repo.path, env);
+
+      expect(result.exitCode).toBe(0);
+      const calls = ghCalls();
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "create")).toBe(true);
+      expect(calls.flat().filter((a) => a.includes("undefined"))).toEqual([]);
     });
   });
 

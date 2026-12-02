@@ -21,7 +21,7 @@ export interface IssueField {
 export interface IssueType {
   value: string;
   label: string;
-  labelColor: string;
+  labelColor?: string;
   branchType: string;
   fields: IssueField[];
   template: string;

@@ -269,7 +269,7 @@ function formatIssuePreview(data: IssueData): string {
     "",
     `${bold("Type:")}   ${data.type.label}`,
     `${bold("Title:")}  ${cyan(data.title)}`,
-    `${bold("Labels:")} ${data.labels.join(", ")}`,
+    `${bold("Labels:")} ${data.labels.join(", ") || dim("none")}`,
     "",
     gray("─── Body ───"),
     "",
@@ -401,8 +401,8 @@ export async function issueCommand(options: IssueOptions = {}): Promise<void> {
       process.exit(0);
     }
 
-    // Determine labels
-    const labels = [issueType.labelColor];
+    // Determine labels (an issue type may have none)
+    const labels = issueType.labelColor ? [issueType.labelColor] : [];
 
     // Build issue data
     const issueData: IssueData = {
