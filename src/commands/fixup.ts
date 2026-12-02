@@ -134,8 +134,9 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
               if (result.includes("__ALL__")) {
                 execFileSync("git", ["add", "-A"]);
               } else {
+                // Picked names are file names, not patterns: "x*" stages only the file called x*.
                 for (const file of result) {
-                  execFileSync("git", ["add", "--", file]);
+                  execFileSync("git", ["--literal-pathspecs", "add", "--", file]);
                 }
               }
             }

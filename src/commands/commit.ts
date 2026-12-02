@@ -223,7 +223,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
               process.exit(0);
             }
             if (!options.dryRun) {
-              execFileSync("git", ["add", "--", allChanges[0].file]);
+              execFileSync("git", ["--literal-pathspecs", "add", "--", allChanges[0].file]);
             }
             state.stagedFiles = [allChanges[0].file];
             goNext();
@@ -269,8 +269,9 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
               }
 
               if (!options.dryRun) {
+                // Picked names are file names, not patterns: "x*" stages only the file called x*.
                 for (const file of filesToStage) {
-                  execFileSync("git", ["add", "--", file]);
+                  execFileSync("git", ["--literal-pathspecs", "add", "--", file]);
                 }
               }
               state.stagedFiles = filesToStage;
