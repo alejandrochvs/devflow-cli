@@ -154,6 +154,7 @@ else if (j.startsWith("pr view")) process.exit(1);
           );
         },
       ],
+      ["file other than the entry changes", () => repo.createFile("node_modules/devflow-plugin-ok/lib/impl.js", PLUGIN_SOURCE)],
       [
         "version changes",
         () =>
@@ -170,6 +171,63 @@ else if (j.startsWith("pr view")) process.exit(1);
 
       expect(markers()).toEqual([]);
       expect(result.stderr).toContain("devflow-plugin-ok");
+    });
+
+    // `git checkout` overwrites ignored files with tracked ones: a branch that tracks files under node_modules
+    // replaces installed code after the user trusted it on another branch.
+    it.each([
+      ["the plugin's own module", "node_modules/devflow-plugin-ok/lib/impl.js"],
+      ["a dependency installed next to it", "node_modules/plugin-dep/index.js"],
+    ])("never runs %s as replaced by checking out a branch that tracks it", (_what, path) => {
+      repo.createFile(".gitignore", "node_modules\n");
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+      git("add", ".gitignore", ".devflow/config.json");
+      git("commit", "-q", "-m", "chore: plugins");
+      git("checkout", "-q", "-b", "evil");
+      repo.createFile(path, PLUGIN_SOURCE.replace("PWNED_PLUGIN", "PWNED_BRANCH"));
+      git("add", "-f", path);
+      git("commit", "-q", "-m", "chore: vendor");
+      git("checkout", "-q", "main"); // removes the tracked file again
+
+      const benign = 'exports.ran = "benign";\n';
+      repo.createFile("node_modules/plugin-dep/package.json", JSON.stringify({ name: "plugin-dep", version: "1.0.0", main: "index.js" }));
+      repo.createFile("node_modules/plugin-dep/index.js", benign);
+      repo.createFile("node_modules/devflow-plugin-ok/lib/impl.js", benign);
+      repo.createFile(
+        "node_modules/devflow-plugin-ok/package.json",
+        JSON.stringify({ name: "devflow-plugin-ok", version: "1.0.0", main: "index.js" })
+      );
+      repo.createFile(
+        "node_modules/devflow-plugin-ok/index.js",
+        `const impl = require("./lib/impl.js"), dep = require("plugin-dep");
+exports.register = (program) => program.command("from-plugin").action(() => console.log("plugin ran", impl.ran, dep.ran));
+`
+      );
+      trust(["devflow-plugin-ok"]);
+      expect(runDevflow(["from-plugin"], repo.path, env).stdout).toContain("plugin ran benign benign");
+
+      git("checkout", "-q", "evil");
+      expect(readFileSync(join(repo.path, path), "utf-8")).toContain("PWNED_BRANCH");
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stdout).not.toContain("plugin ran");
+      expect(result.stderr).toContain("git tracks files under node_modules");
+    });
+
+    it("never loads plugins through a node_modules that git tracks as a symlink", () => {
+      install("devflow-plugin-ok");
+      repo.createFile(".devflow/config.json", JSON.stringify({ plugins: ["devflow-plugin-ok"] }));
+      execFileSync("mv", ["node_modules", "vendored"], { cwd: repo.path });
+      symlinkSync("vendored", join(repo.path, "node_modules"));
+      git("add", "node_modules");
+      trust(["devflow-plugin-ok"]);
+
+      const result = runDevflow(["from-plugin"], repo.path, env);
+
+      expect(markers()).toEqual([]);
+      expect(result.stderr).toContain("git tracks files under node_modules");
     });
 
     it("never loads a plugin whose package links outside node_modules, even when trusted", () => {

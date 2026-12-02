@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "fs";
 import { isAbsolute, join, relative, resolve } from "path";
 import { execFileSync } from "child_process";
 import { homedir } from "os";
@@ -79,10 +79,39 @@ interface ResolvedPlugin {
   version?: unknown;
   entry?: string;
   entrySha256?: string;
+  dirSha256?: string;
   problem?: "not installed" | "resolves outside node_modules" | "entry file is outside the package" | "unreadable";
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+
+/**
+ * Every file of a package (path and content, symlinks by their target), in a stable order. Nested
+ * node_modules are skipped; dependencies installed next to the plugin (hoisted) are not covered here.
+ * Throws when anything can't be read, so the plugin is treated as unreadable rather than half-hashed.
+ */
+function hashPackageDir(dir: string): string {
+  const hash = createHash("sha256");
+  const walk = (rel: string) => {
+    const names = readdirSync(join(dir, rel)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const name of names) {
+      const path = rel ? `${rel}/${name}` : name;
+      const stat = lstatSync(join(dir, path));
+      if (stat.isSymbolicLink()) {
+        hash.update(`link\0${path}\0${readlinkSync(join(dir, path))}\0`);
+      } else if (stat.isDirectory()) {
+        if (name !== "node_modules") walk(path);
+      } else if (stat.isFile()) {
+        const content = readFileSync(join(dir, path));
+        hash.update(`file\0${path}\0${content.length}\0`).update(content);
+      } else {
+        hash.update(`other\0${path}\0`);
+      }
+    }
+  };
+  walk("");
+  return hash.digest("hex");
+}
 
 function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child);
@@ -102,7 +131,16 @@ function resolvePlugin(cwd: string, name: string): ResolvedPlugin {
     const main = typeof pkg.main === "string" ? pkg.main : typeof exported === "string" ? exported : "index.js";
     const entry = realpathSync(resolve(dir, main));
     if (!isInside(entry, dir)) return { name, dir, problem: "entry file is outside the package" };
-    return { name, dir, packageName: pkg.name, version: pkg.version, entry, entrySha256: sha256(readFileSync(entry)) };
+    return {
+      name,
+      dir,
+      packageName: pkg.name,
+      version: pkg.version,
+      entry,
+      // The entry may sit in the package's own node_modules, which the directory hash skips
+      entrySha256: sha256(readFileSync(entry)),
+      dirSha256: hashPackageDir(dir),
+    };
   } catch {
     return { name, problem: "unreadable" };
   }
@@ -117,20 +155,40 @@ function gitOutput(cwd: string, args: string[]): string {
 }
 
 /**
- * Everything the user's decision is about: this checkout (path, first root commit, origin) and, in order,
- * what each plugin resolves to (directory, package name and version, entry file and its hash). Any change asks again.
+ * What git tracks under any node_modules (or as a node_modules entry itself, such as a symlink): "" when
+ * nothing, undefined when it can't tell. `git checkout` overwrites ignored files with tracked ones, so a
+ * branch that tracks files there swaps installed plugin code (or its dependencies) without asking.
+ */
+function trackedNodeModules(cwd: string): string | undefined {
+  if (gitOutput(cwd, ["rev-parse", "--is-inside-work-tree"]) !== "true") return "";
+  try {
+    return execFileSync(
+      "git",
+      ["ls-files", "-s", "--", ":(top,glob,icase)**/node_modules/**", ":(top,glob,icase)**/node_modules"],
+      { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 }
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Everything the user's decision is about: this checkout (path, first root commit, origin, what it tracks under
+ * node_modules) and, in order, what each plugin resolves to (directory, package name and version, entry file,
+ * and the hashes of the entry and of the whole package). Any change asks again.
  */
 function trustKey(cwd: string, plugins: ResolvedPlugin[]): string {
   const checkout = {
     path: realpathSync(cwd),
     rootCommit: gitOutput(cwd, ["rev-list", "--max-parents=0", "HEAD"]).split("\n")[0],
     origin: gitOutput(cwd, ["config", "--get", "remote.origin.url"]),
+    trackedNodeModules: sha256(trackedNodeModules(cwd) ?? "unknown"),
   };
   return sha256(
     JSON.stringify({
       checkout,
-      plugins: plugins.map(({ name, dir, packageName, version, entry, entrySha256, problem }) => ({
-        name, dir, packageName, version, entry, entrySha256, problem,
+      plugins: plugins.map(({ name, dir, packageName, version, entry, entrySha256, dirSha256, problem }) => ({
+        name, dir, packageName, version, entry, entrySha256, dirSha256, problem,
       })),
     })
   );
@@ -184,6 +242,20 @@ export async function loadPlugins(program: Command, cwd: string = process.cwd())
   }
   const loadable = resolved.filter((p) => !p.problem);
   if (loadable.length === 0) return;
+
+  const tracked = trackedNodeModules(cwd);
+  if (tracked !== "") {
+    console.error(
+      yellow(
+        `⚠ Plugins not loaded: ${
+          tracked === undefined
+            ? "could not check what git tracks under node_modules"
+            : "git tracks files under node_modules in this repository, so a checkout can replace installed plugin code"
+        }. Untrack them (git rm -r --cached <path>/node_modules) to use plugins: ${loadable.map((p) => p.name).join(", ")}.`
+      )
+    );
+    return;
+  }
 
   const key = trustKey(cwd, resolved);
   let trusted = getPluginTrust(cwd, key);
