@@ -1,6 +1,6 @@
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan } from "../colors.js";
-import { getDefaultBase, getBranch } from "../git.js";
+import { getDefaultBase, getBranch, resolveCommit } from "../git.js";
 import {
   selectWithBack,
   confirmWithBack,
@@ -8,9 +8,10 @@ import {
   BACK_VALUE,
 } from "../prompts.js";
 
-function getCommitsOnBranch(base: string): Array<{ hash: string; message: string }> {
+function getCommitsOnBranch(baseId: string | undefined): Array<{ hash: string; message: string }> {
+  if (!baseId) return [];
   try {
-    const log = execSync(`git log ${base}..HEAD --format=%H|%s`, { encoding: "utf-8" }).trim();
+    const log = execFileSync("git", ["log", `${baseId}..HEAD`, "--format=%H|%s"], { encoding: "utf-8" }).trim();
     if (!log) return [];
     return log.split("\n").map((line) => {
       const [hash, ...rest] = line.split("|");
@@ -34,7 +35,8 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
   try {
     const branch = getBranch();
     const base = getDefaultBase(branch);
-    const commits = getCommitsOnBranch(base);
+    const baseId = resolveCommit(base);
+    const commits = getCommitsOnBranch(baseId);
 
     if (commits.length < 2) {
       console.log("Need at least 2 commits on the branch to fixup.");
@@ -44,13 +46,13 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
     // Stage files if --all or --files provided (non-interactive)
     if (options.all) {
       if (!options.dryRun) {
-        execSync("git add -A");
+        execFileSync("git", ["add", "-A"]);
       }
     } else if (options.files) {
       const filesToStage = options.files.split(",").map((f) => f.trim());
       if (!options.dryRun) {
         for (const file of filesToStage) {
-          execSync(`git add ${JSON.stringify(file)}`);
+          execFileSync("git", ["add", "--", file]);
         }
       }
     }
@@ -80,9 +82,9 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
       switch (currentStep) {
         case "stageFiles": {
           // Check for unstaged/staged changes
-          const staged = execSync("git diff --cached --name-only", { encoding: "utf-8" }).trim();
-          const unstaged = execSync("git diff --name-only", { encoding: "utf-8" }).trim();
-          const untracked = execSync("git ls-files --others --exclude-standard", { encoding: "utf-8" }).trim();
+          const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf-8" }).trim();
+          const unstaged = execFileSync("git", ["diff", "--name-only"], { encoding: "utf-8" }).trim();
+          const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], { encoding: "utf-8" }).trim();
 
           // If already have staged changes, skip to target selection
           if (staged) {
@@ -104,7 +106,7 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
           if (options.yes) {
             // Auto-stage all when --yes
             if (!options.dryRun) {
-              execSync("git add -A");
+              execFileSync("git", ["add", "-A"]);
             }
             currentStep = "selectTarget";
             break;
@@ -130,10 +132,11 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
 
             if (!options.dryRun) {
               if (result.includes("__ALL__")) {
-                execSync("git add -A");
+                execFileSync("git", ["add", "-A"]);
               } else {
+                // Picked names are file names, not patterns: "x*" stages only the file called x*.
                 for (const file of result) {
-                  execSync(`git add ${JSON.stringify(file)}`);
+                  execFileSync("git", ["--literal-pathspecs", "add", "--", file]);
                 }
               }
             }
@@ -159,7 +162,7 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
 
           if (result === BACK_VALUE) {
             // Unstage files before going back
-            execSync("git reset HEAD", { stdio: "ignore" });
+            execFileSync("git", ["reset", "HEAD"], { stdio: "ignore" });
             currentStep = "stageFiles";
           } else {
             target = result;
@@ -195,7 +198,7 @@ export async function fixupCommand(options: FixupOptions = {}): Promise<void> {
           }
 
           if (autoSquash) {
-            execFileSync("git", ["rebase", "-i", "--autosquash", base], {
+            execFileSync("git", ["rebase", "-i", "--autosquash", baseId!], {
               stdio: "inherit",
               env: { ...process.env, GIT_SEQUENCE_EDITOR: "true" },
             });

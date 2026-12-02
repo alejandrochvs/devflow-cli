@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { yellow } from "../colors.js";
 
 export interface Ticket {
@@ -51,9 +51,11 @@ export function inferBranchTypeFromLabels(labels: string[]): string | undefined 
 export class GitHubTicketProvider implements TicketProvider {
   listOpen(options?: { assignee?: string }): Ticket[] {
     try {
-      const assigneeArg = options?.assignee ? `--assignee ${options.assignee}` : "--assignee @me";
-      const cmd = `gh issue list ${assigneeArg} --state open --json number,title,labels,url,body --limit 50`;
-      const output = execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+      const output = execFileSync(
+        "gh",
+        ["issue", "list", `--assignee=${options?.assignee ?? "@me"}`, "--state", "open", "--json", "number,title,labels,url,body", "--limit", "50"],
+        { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }
+      );
       const issues = JSON.parse(output) as Array<{
         number: number;
         title: string;
@@ -78,8 +80,10 @@ export class GitHubTicketProvider implements TicketProvider {
 
   getById(id: string): Ticket | undefined {
     try {
-      const cmd = `gh issue view ${id} --json number,title,labels,url,body`;
-      const output = execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+      const output = execFileSync("gh", ["issue", "view", "--json", "number,title,labels,url,body", "--", id], {
+        encoding: "utf-8",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
       const issue = JSON.parse(output) as {
         number: number;
         title: string;

@@ -1,5 +1,5 @@
 import { select, input, confirm } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan, yellow, red } from "../colors.js";
 import {
   selectWithBack,
@@ -24,7 +24,7 @@ interface Worktree {
 
 function listWorktrees(): Worktree[] {
   try {
-    const result = execSync("git worktree list --porcelain", { encoding: "utf-8" }).trim();
+    const result = execFileSync("git", ["worktree", "list", "--porcelain"], { encoding: "utf-8" }).trim();
     if (!result) return [];
 
     const trees: Worktree[] = [];
@@ -48,7 +48,7 @@ function listWorktrees(): Worktree[] {
 }
 
 function getRepoRoot(): string {
-  return execSync("git rev-parse --show-toplevel", { encoding: "utf-8" }).trim();
+  return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf-8" }).trim();
 }
 
 export async function worktreeCommand(options: WorktreeOptions = {}): Promise<void> {
@@ -168,18 +168,18 @@ export async function worktreeCommand(options: WorktreeOptions = {}): Promise<vo
             // Check if branch exists
             let branchExists = false;
             try {
-              execSync(`git rev-parse --verify ${branchName.trim()}`, { stdio: "ignore" });
+              execFileSync("git", ["rev-parse", "--verify", branchName.trim()], { stdio: "ignore" });
               branchExists = true;
             } catch {
               // Branch doesn't exist
             }
 
-            const createFlag = branchExists ? "" : "-b ";
+            const branchArgs = branchExists ? ["--", worktreePath.trim(), branchName.trim()] : ["-b", branchName.trim(), "--", worktreePath.trim()];
             if (options.dryRun) {
               console.log(dim(`[dry-run] Would create worktree at ${worktreePath.trim()} for ${branchName.trim()}`));
             } else {
               try {
-                execSync(`git worktree add ${JSON.stringify(worktreePath.trim())} ${createFlag}${branchName.trim()}`, {
+                execFileSync("git", ["worktree", "add", ...branchArgs], {
                   stdio: "inherit",
                 });
                 console.log(green(`✓ Created worktree at ${worktreePath.trim()}`));
@@ -241,7 +241,7 @@ export async function worktreeCommand(options: WorktreeOptions = {}): Promise<vo
                 console.log(dim(`[dry-run] Would remove worktree at ${selected}`));
               } else {
                 try {
-                  execSync(`git worktree remove ${JSON.stringify(selected)}`, { stdio: "inherit" });
+                  execFileSync("git", ["worktree", "remove", "--", selected], { stdio: "inherit" });
                   console.log(green("✓ Worktree removed"));
                 } catch {
                   const force = options.yes || await confirmWithBack({
@@ -250,7 +250,7 @@ export async function worktreeCommand(options: WorktreeOptions = {}): Promise<vo
                     showBack: false,
                   });
                   if (force === true) {
-                    execSync(`git worktree remove --force ${JSON.stringify(selected)}`, { stdio: "inherit" });
+                    execFileSync("git", ["worktree", "remove", "--force", "--", selected], { stdio: "inherit" });
                     console.log(yellow("✓ Force removed worktree"));
                   }
                 }

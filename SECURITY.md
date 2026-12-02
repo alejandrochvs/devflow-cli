@@ -21,7 +21,9 @@ You can expect an initial response within 72 hours. We will work with you to und
 
 devflow is a CLI tool that executes git and GitHub CLI commands on the user's behalf. Security considerations include:
 
-- **Command injection** — User inputs (branch names, commit messages, file paths) are passed to shell commands. We use `JSON.stringify()` for escaping.
+- **Command injection** — git and gh are run with `execFileSync` and argument arrays, never through a shell, so branch names, tags, commit messages and file paths are passed literally. Paths follow `--`, and refs that look like options are ignored.
+- **Plugins** — Plugins named in a repository's `package.json` or `.devflow/config.json` run code, so devflow loads them only after you trust that plugin list for that repository (asked once, in a terminal; stored in `~/.devflow/trusted-plugins.json`). Non-interactive runs never trust on their own.
+- **Config values** — Reviewers, labels, scopes and types from `.devflow/config.json` must be plain names; other values are dropped with a warning.
 - **Config file parsing** — `.devflow/config.json` is parsed as JSON. The `extends` field resolves npm packages or local files.
 - **Network access** — The update notifier checks npm for newer versions. The `pr` and `merge` commands use the GitHub CLI.
 

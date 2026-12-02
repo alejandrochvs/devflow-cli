@@ -1,12 +1,12 @@
 import { confirm, input, select, search } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig } from "../config.js";
 import { inferTicket, inferScope } from "../git.js";
 import { bold, dim, green, yellow, cyan } from "../colors.js";
 import { selectWithBack, inputWithBack, confirmWithBack, searchWithBack, BACK_VALUE } from "../prompts.js";
 
 function getLastCommitMessage(): string {
-  return execSync("git log -1 --format=%s", { encoding: "utf-8" }).trim();
+  return execFileSync("git", ["log", "-1", "--format=%s"], { encoding: "utf-8" }).trim();
 }
 
 function parseCommitMessage(msg: string, format: string): {
@@ -243,7 +243,7 @@ export async function amendCommand(options: AmendOptions = {}): Promise<void> {
     }
 
     // Check for additional staged changes
-    const staged = execSync("git diff --cached --name-only", { encoding: "utf-8" }).trim();
+    const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf-8" }).trim();
     if (staged) {
       console.log(dim("\nStaged changes will be included:"));
       staged.split("\n").forEach((f) => console.log(dim(`  ${f}`)));
@@ -284,7 +284,7 @@ export async function amendCommand(options: AmendOptions = {}): Promise<void> {
       }
     }
 
-    execSync(`git commit --amend -m ${JSON.stringify(newMessage)}`, {
+    execFileSync("git", ["commit", "--amend", "-m", newMessage], {
       stdio: "inherit",
     });
     console.log(green("✓ Commit amended successfully."));

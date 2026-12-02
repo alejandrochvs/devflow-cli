@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { resolve } from "path";
 import { confirm, input, select } from "@inquirer/prompts";
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { PRESETS, PresetType } from "../config.js";
 import { writeVersionInfo, getCliVersion } from "../devflow-version.js";
 import { isGhInstalled } from "../git.js";
@@ -11,6 +11,9 @@ import {
   confirmWithBack,
   BACK_VALUE,
 } from "../prompts.js";
+
+// npm and npx are .cmd shims on Windows, which Node only runs through a shell. Their arguments here are constants.
+const WINDOWS_SHELL = process.platform === "win32";
 
 interface Scope {
   value: string;
@@ -35,7 +38,7 @@ function readPackageJson(cwd: string): Record<string, unknown> | undefined {
 
 function getGitHubIssuesUrl(): string | undefined {
   try {
-    const remoteUrl = execSync("git remote get-url origin", {
+    const remoteUrl = execFileSync("git", ["remote", "get-url", "origin"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();
@@ -64,7 +67,7 @@ interface GitHubRepo {
 
 function getGitHubRepo(): GitHubRepo | undefined {
   try {
-    const remoteUrl = execSync("git remote get-url origin", {
+    const remoteUrl = execFileSync("git", ["remote", "get-url", "origin"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();
@@ -85,7 +88,7 @@ function getGitHubRepo(): GitHubRepo | undefined {
 function hasProjectScopes(): boolean {
   try {
     // Try to list projects - if it fails with scope error, we don't have permissions
-    execSync("gh project list --owner @me --limit 1", {
+    execFileSync("gh", ["project", "list", "--owner", "@me", "--limit", "1"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -130,7 +133,7 @@ function getRepoLinkedProjects(repo: GitHubRepo): GitHubProject[] {
 
 function refreshProjectScopes(): boolean {
   try {
-    execSync("gh auth refresh -s project", {
+    execFileSync("gh", ["auth", "refresh", "-s", "project"], {
       stdio: "inherit",
     });
     return true;
@@ -621,8 +624,9 @@ export async function initCommand(): Promise<void> {
       // Install commitlint deps
       console.log("Installing commitlint...");
       try {
-        execSync("npm install -D @commitlint/cli @commitlint/config-conventional", {
+        execFileSync("npm", ["install", "-D", "@commitlint/cli", "@commitlint/config-conventional"], {
           cwd,
+          shell: WINDOWS_SHELL,
           stdio: "inherit",
         });
         console.log("✓ Installed commitlint");
@@ -642,8 +646,8 @@ export async function initCommand(): Promise<void> {
       // Install husky
       console.log("Installing husky...");
       try {
-        execSync("npm install -D husky", { cwd, stdio: "inherit" });
-        execSync("npx husky init", { cwd, stdio: "inherit" });
+        execFileSync("npm", ["install", "-D", "husky"], { cwd, stdio: "inherit", shell: WINDOWS_SHELL });
+        execFileSync("npx", ["husky", "init"], { cwd, stdio: "inherit", shell: WINDOWS_SHELL });
         console.log("✓ Installed and initialized husky");
       } catch {
         console.log("⚠ Failed to install husky. Run manually:");
@@ -716,9 +720,9 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
           cache: npm

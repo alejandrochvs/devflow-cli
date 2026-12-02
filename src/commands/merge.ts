@@ -1,5 +1,5 @@
 import { select, confirm } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan } from "../colors.js";
 import { getBranch, checkGhInstalled, getRepoDefaultBranch } from "../git.js";
 import { deleteTestPlan } from "../test-plan.js";
@@ -11,7 +11,7 @@ import {
 
 function getPrForBranch(): { number: number; url: string; title: string; state: string } | undefined {
   try {
-    const result = execSync("gh pr view --json number,url,title,state", {
+    const result = execFileSync("gh", ["pr", "view", "--json", "number,url,title,state"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -147,8 +147,8 @@ export async function mergeCommand(options: MergeOptions = {}): Promise<void> {
       }
     }
 
-    const deleteFlag = deleteBranch ? " --delete-branch" : "";
-    execSync(`gh pr merge ${pr.number} --${method}${deleteFlag}`, { stdio: "inherit" });
+    const deleteArgs = deleteBranch ? ["--delete-branch"] : [];
+    execFileSync("gh", ["pr", "merge", String(pr.number), `--${method}`, ...deleteArgs], { stdio: "inherit" });
 
     console.log(green(`\n✓ PR #${pr.number} merged via ${method}.`));
 
@@ -156,8 +156,8 @@ export async function mergeCommand(options: MergeOptions = {}): Promise<void> {
       deleteTestPlan(branch);
       const defaultBranch = getRepoDefaultBranch();
       try {
-        execSync(`git checkout ${defaultBranch}`, { stdio: "inherit" });
-        execSync("git pull", { stdio: "inherit" });
+        execFileSync("git", ["checkout", defaultBranch], { stdio: "inherit" });
+        execFileSync("git", ["pull"], { stdio: "inherit" });
         console.log(green(`✓ Switched to ${defaultBranch} and pulled latest.`));
       } catch {
         // May not have default branch locally

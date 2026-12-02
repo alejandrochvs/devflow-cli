@@ -1,5 +1,5 @@
 import { select, input, confirm } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, green, cyan, yellow } from "../colors.js";
 import { getBranch } from "../git.js";
 import {
@@ -18,7 +18,7 @@ interface StashEntry {
 
 function listStashes(): StashEntry[] {
   try {
-    const result = execSync("git stash list", { encoding: "utf-8" }).trim();
+    const result = execFileSync("git", ["stash", "list"], { encoding: "utf-8" }).trim();
     if (!result) return [];
     return result.split("\n").map((line, i) => {
       const match = line.match(/^stash@\{(\d+)\}: (?:On (.+?): )?(.+)$/);
@@ -34,7 +34,7 @@ function listStashes(): StashEntry[] {
 
 function hasChanges(): boolean {
   try {
-    const status = execSync("git status --porcelain", { encoding: "utf-8" }).trim();
+    const status = execFileSync("git", ["status", "--porcelain"], { encoding: "utf-8" }).trim();
     return status.length > 0;
   } catch {
     return false;
@@ -153,11 +153,11 @@ export async function stashCommand(options: StashOptions = {}): Promise<void> {
                 includeUntracked = untrackedResult === true;
               }
 
-              const untrackedFlag = includeUntracked ? " --include-untracked" : "";
+              const untrackedArgs = includeUntracked ? ["--include-untracked"] : [];
               if (options.dryRun) {
                 console.log(dim(`[dry-run] Would stash with message: ${stashMessage}${includeUntracked ? " (incl. untracked)" : ""}`));
               } else {
-                execSync(`git stash push -m ${JSON.stringify(stashMessage)}${untrackedFlag}`, {
+                execFileSync("git", ["stash", "push", "-m", stashMessage, ...untrackedArgs], {
                   stdio: "inherit",
                 });
                 console.log(green(`✓ Stashed: ${stashMessage}`));
@@ -183,7 +183,7 @@ export async function stashCommand(options: StashOptions = {}): Promise<void> {
                 console.log(dim(`[dry-run] Would ${selectedAction} stash@{${stashTarget}}`));
               } else {
                 try {
-                  execSync(`git stash ${selectedAction} stash@{${stashTarget}}`, { stdio: "inherit" });
+                  execFileSync("git", ["stash", selectedAction, `stash@{${stashTarget}}`], { stdio: "inherit" });
                   console.log(green(`✓ ${selectedAction === "pop" ? "Popped" : "Applied"} stash@{${stashTarget}}`));
                 } catch {
                   console.log(yellow("⚠ Stash could not be applied cleanly. Resolve conflicts manually."));
@@ -220,7 +220,7 @@ export async function stashCommand(options: StashOptions = {}): Promise<void> {
                 if (options.dryRun) {
                   console.log(dim(`[dry-run] Would drop stash@{${stashTarget}}`));
                 } else {
-                  execSync(`git stash drop stash@{${stashTarget}}`, { stdio: "ignore" });
+                  execFileSync("git", ["stash", "drop", `stash@{${stashTarget}}`], { stdio: "ignore" });
                   console.log(green(`✓ Dropped stash@{${stashTarget}}`));
                 }
               }
@@ -240,7 +240,7 @@ export async function stashCommand(options: StashOptions = {}): Promise<void> {
                 stashTarget = target as number;
               }
 
-              const diff = execSync(`git stash show -p stash@{${stashTarget}}`, { encoding: "utf-8" });
+              const diff = execFileSync("git", ["stash", "show", "-p", `stash@{${stashTarget}}`], { encoding: "utf-8" });
               console.log(diff);
               currentStep = "done";
               break;

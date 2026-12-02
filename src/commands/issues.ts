@@ -1,5 +1,5 @@
 import { select, input, confirm } from "@inquirer/prompts";
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig, DevflowConfig } from "../config.js";
 import { bold, dim, green, cyan, yellow, gray } from "../colors.js";
 import { checkGhInstalled } from "../git.js";

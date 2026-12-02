@@ -21,7 +21,7 @@ export interface IssueField {
 export interface IssueType {
   value: string;
   label: string;
-  labelColor: string;
+  labelColor?: string;
   branchType: string;
   fields: IssueField[];
   template: string;
@@ -359,7 +359,7 @@ export function validateConfig(raw: Record<string, unknown>): ConfigWarning[] {
   const validFields = [
     "extends", "ticketBaseUrl", "scopes", "branchTypes", "commitTypes",
     "checklist", "commitFormat", "prTemplate", "prReviewers",
-    "preset", "branchFormat", "issueTypes", "ticketProvider", "project",
+    "preset", "branchFormat", "issueTypes", "ticketProvider", "project", "plugins",
   ];
 
   for (const key of Object.keys(raw)) {
@@ -483,6 +483,44 @@ function mergeConfigs(base: Record<string, unknown>, override: Record<string, un
   return result;
 }
 
+// Config values become discrete command arguments (no shell parses them), label lists joined with commas,
+// or branch-name parts that git validates later. So refuse only what still matters there: a leading dash
+// (read as an option), a comma (splits a list) and control characters. Emoji, spaces and "&" are fine.
+const isPlain = (v: unknown) => typeof v === "string" && v !== "" && !v.startsWith("-") && !/[,\p{Cc}]/u.test(v);
+// GitHub logins (Enterprise managed users carry an _shortcode suffix) or org/team slugs
+const REVIEWER = /^[A-Za-z0-9][A-Za-z0-9_-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
+
+function keepValid<T>(field: string, items: unknown, isValid: (item: T) => boolean): T[] | undefined {
+  if (items === undefined) return undefined;
+  if (!Array.isArray(items)) {
+    console.error(yellow(`⚠ .devflow/config.json: "${field}" must be an array; ignored.`));
+    return undefined;
+  }
+  return items.filter((item, i) => {
+    const ok = item !== null && item !== undefined && isValid(item as T);
+    if (!ok) console.error(yellow(`⚠ .devflow/config.json: ignoring invalid ${field}[${i}]`));
+    return ok;
+  }) as T[];
+}
+
+function sanitizeConfig(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    prReviewers: keepValid<unknown>("prReviewers", raw.prReviewers, (r) => typeof r === "string" && REVIEWER.test(r)),
+    scopes: keepValid<{ value: unknown }>("scopes", raw.scopes, (s) => isPlain(s.value)),
+    branchTypes: keepValid<unknown>("branchTypes", raw.branchTypes, isPlain),
+    commitTypes: keepValid<{ value: unknown }>("commitTypes", raw.commitTypes, (t) => isPlain(t.value)),
+    issueTypes: keepValid<{ value: unknown; branchType: unknown; labelColor: unknown }>(
+      "issueTypes",
+      raw.issueTypes,
+      (t) =>
+        isPlain(t.value) &&
+        isPlain(t.branchType) &&
+        (t.labelColor === undefined || isPlain(t.labelColor))
+    ),
+  };
+}
+
 export function loadConfig(cwd: string = process.cwd()): DevflowConfig {
   const configPath = resolve(cwd, ".devflow/config.json");
 
@@ -503,6 +541,8 @@ export function loadConfig(cwd: string = process.cwd()): DevflowConfig {
       const base = resolveExtends(raw.extends, cwd);
       raw = mergeConfigs(base, raw);
     }
+
+    raw = sanitizeConfig(raw);
 
     const warnings = validateConfig(raw);
     if (warnings.length > 0) {

@@ -1,7 +1,8 @@
 import { select, input, confirm } from "@inquirer/prompts";
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig } from "../config.js";
-import { bold, dim, green, cyan, gray } from "../colors.js";
+import { bold, dim, green, cyan, gray, red } from "../colors.js";
+import { assertBranchName } from "../git.js";
 import { setTestPlan } from "../test-plan.js";
 import {
   createTicketProvider,
@@ -26,6 +27,8 @@ export function formatBranchName(
   result = result.replace(/__+/g, "_").replace(/^_|_$/g, "");
   // Clean up underscore next to slash
   result = result.replace(/\/_/g, "/").replace(/_\//g, "/");
+  // The ticket and branchFormat come from the user or the repo's config: never hand git an option
+  assertBranchName(result);
   return result;
 }
 
@@ -405,6 +408,7 @@ export async function branchCommand(options: BranchOptions = {}): Promise<void> 
       console.log("\nCancelled.");
       process.exit(0);
     }
+    console.error(red(`✗ ${(error as Error).message}`));
     process.exit(1);
   }
 }

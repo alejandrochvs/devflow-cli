@@ -1,9 +1,45 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 
 const PROTECTED_BRANCHES = ["main", "master", "develop", "production"];
 
+/** Refs read from git can still be named like options (a tag "--output=x"); never pass those as arguments. */
+export function isOptionLike(ref: string): boolean {
+  return ref.startsWith("-");
+}
+
+/**
+ * The commit a user- or config-provided revision (a PR base, a tag) names, as an object id, so it can
+ * be put in a range without git reading it as an option. undefined when it names no commit.
+ */
+export function resolveCommit(rev: string): string | undefined {
+  if (!rev || isOptionLike(rev)) return undefined;
+  try {
+    // No --end-of-options (older gits lack it for rev-parse): a leading "-" is refused above, and the
+    // ^{commit} suffix keeps the argument a revision.
+    return execFileSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Throws unless `name` is a valid branch name that git cannot read as an option. */
+export function assertBranchName(name: string): void {
+  let valid = !isOptionLike(name);
+  if (valid) {
+    try {
+      execFileSync("git", ["check-ref-format", "--branch", name], { stdio: "ignore" });
+    } catch {
+      valid = false;
+    }
+  }
+  if (!valid) throw new Error(`Invalid branch name: ${JSON.stringify(name)}. Check the ticket, type and branchFormat.`);
+}
+
 export function getBranch(): string {
-  return execSync("git branch --show-current", { encoding: "utf-8" }).trim();
+  return execFileSync("git", ["branch", "--show-current"], { encoding: "utf-8" }).trim();
 }
 
 interface ParsedBranch {
@@ -67,7 +103,7 @@ export function inferTicket(format?: string): string {
 
 export function inferScope(): string | undefined {
   try {
-    const log = execSync("git log main..HEAD --format=%s", {
+    const log = execFileSync("git", ["log", "main..HEAD", "--format=%s"], {
       encoding: "utf-8",
     }).trim();
     if (!log) return undefined;
@@ -83,8 +119,10 @@ export function inferScope(): string | undefined {
 }
 
 export function getCommits(base: string): string[] {
+  const baseId = resolveCommit(base);
+  if (!baseId) return [];
   try {
-    const log = execSync(`git log ${base}..HEAD --format=%s`, { encoding: "utf-8" }).trim();
+    const log = execFileSync("git", ["log", `${baseId}..HEAD`, "--format=%s"], { encoding: "utf-8" }).trim();
     return log ? log.split("\n") : [];
   } catch {
     return [];
@@ -102,21 +140,21 @@ export function getScopesFromCommits(commits: string[]): string[] {
 
 export function getDefaultBase(currentBranch: string): string {
   try {
-    const remoteBranches = execSync("git branch -r", { encoding: "utf-8" })
+    const remoteBranches = execFileSync("git", ["branch", "-r"], { encoding: "utf-8" })
       .trim()
       .split("\n")
       .map((b) => b.trim())
-      .filter((b) => b && !b.includes("HEAD") && !b.endsWith(`/${currentBranch}`));
+      .filter((b) => b && !b.includes("HEAD") && !b.endsWith(`/${currentBranch}`) && !isOptionLike(b.replace(/^origin\//, "")));
 
     let closest = "main";
     let minAhead = Infinity;
 
     for (const remote of remoteBranches) {
       try {
-        const mergeBase = execSync(`git merge-base HEAD ${remote}`, {
+        const mergeBase = execFileSync("git", ["merge-base", "HEAD", remote], {
           encoding: "utf-8",
         }).trim();
-        const ahead = execSync(`git rev-list --count ${mergeBase}..HEAD`, {
+        const ahead = execFileSync("git", ["rev-list", "--count", `${mergeBase}..HEAD`], {
           encoding: "utf-8",
         }).trim();
         const count = parseInt(ahead, 10);
@@ -137,15 +175,17 @@ export function getDefaultBase(currentBranch: string): string {
 
 export function getRepoDefaultBranch(): string {
   try {
-    const ref = execSync("git symbolic-ref refs/remotes/origin/HEAD", {
+    const ref = execFileSync("git", ["symbolic-ref", "refs/remotes/origin/HEAD"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
-    return ref.replace(/^refs\/remotes\/origin\//, "");
+    const name = ref.replace(/^refs\/remotes\/origin\//, "");
+    if (isOptionLike(name)) throw new Error("option-like default branch");
+    return name;
   } catch {
     for (const candidate of ["main", "master", "trunk", "develop"]) {
       try {
-        execSync(`git rev-parse --verify ${candidate}`, { stdio: "ignore" });
+        execFileSync("git", ["rev-parse", "--verify", candidate], { stdio: "ignore" });
         return candidate;
       } catch {
         // try next
@@ -157,7 +197,7 @@ export function getRepoDefaultBranch(): string {
 
 export function isGhInstalled(): boolean {
   try {
-    execSync("gh --version", { stdio: "ignore" });
+    execFileSync("gh", ["--version"], { stdio: "ignore" });
     return true;
   } catch {
     return false;
@@ -166,7 +206,7 @@ export function isGhInstalled(): boolean {
 
 export function checkGhInstalled(): void {
   try {
-    execSync("gh --version", { stdio: "ignore" });
+    execFileSync("gh", ["--version"], { stdio: "ignore" });
   } catch {
     console.error("Error: GitHub CLI (gh) is not installed.");
     console.error("Install it with: brew install gh");

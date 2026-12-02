@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig, Scope } from "../config.js";
 import { inferTicket, inferScope, getBranch, isProtectedBranch } from "../git.js";
 import { bold, cyan, dim, green, yellow } from "../colors.js";
@@ -108,13 +108,13 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
     // Stage files if --all or --files provided (non-interactive)
     if (options.all) {
       if (!options.dryRun) {
-        execSync("git add -A");
+        execFileSync("git", ["add", "-A"]);
       }
     } else if (options.files) {
       const filesToStage = options.files.split(",").map((f) => f.trim());
       if (!options.dryRun) {
         for (const file of filesToStage) {
-          execSync(`git add ${JSON.stringify(file)}`);
+          execFileSync("git", ["add", "--", file]);
         }
       }
     }
@@ -138,7 +138,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
     // Determine starting step based on flags
     if (options.all || options.files) {
       // Files already staged via flags, skip to type
-      const staged = execSync("git diff --cached --name-only", { encoding: "utf-8" }).trim();
+      const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf-8" }).trim();
       state.stagedFiles = staged ? staged.split("\n") : [];
       currentStep = "type";
     }
@@ -178,9 +178,9 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
       switch (currentStep) {
         case "stageFiles": {
           // Check for staged files
-          const staged = execSync("git diff --cached --name-only", { encoding: "utf-8" }).trim();
-          const unstaged = execSync("git diff --name-only", { encoding: "utf-8" }).trim();
-          const untracked = execSync("git ls-files --others --exclude-standard", { encoding: "utf-8" }).trim();
+          const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf-8" }).trim();
+          const unstaged = execFileSync("git", ["diff", "--name-only"], { encoding: "utf-8" }).trim();
+          const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], { encoding: "utf-8" }).trim();
 
           const allChanges = [
             ...unstaged.split("\n").filter(Boolean).map((f) => ({ file: f, label: `M  ${f}` })),
@@ -205,7 +205,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
           if (options.yes) {
             // Auto-stage all files when --yes
             if (!options.dryRun) {
-              execSync("git add -A");
+              execFileSync("git", ["add", "-A"]);
             }
             state.stagedFiles = allChanges.map((c) => c.file);
             goNext();
@@ -223,7 +223,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
               process.exit(0);
             }
             if (!options.dryRun) {
-              execSync(`git add ${JSON.stringify(allChanges[0].file)}`);
+              execFileSync("git", ["--literal-pathspecs", "add", "--", allChanges[0].file]);
             }
             state.stagedFiles = [allChanges[0].file];
             goNext();
@@ -246,7 +246,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
 
             if (stageChoice === "all") {
               if (!options.dryRun) {
-                execSync("git add -A");
+                execFileSync("git", ["add", "-A"]);
               }
               state.stagedFiles = allChanges.map((c) => c.file);
               goNext();
@@ -269,8 +269,9 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
               }
 
               if (!options.dryRun) {
+                // Picked names are file names, not patterns: "x*" stages only the file called x*.
                 for (const file of filesToStage) {
-                  execSync(`git add ${JSON.stringify(file)}`);
+                  execFileSync("git", ["--literal-pathspecs", "add", "--", file]);
                 }
               }
               state.stagedFiles = filesToStage;
@@ -292,7 +293,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
           });
           if (result === BACK_VALUE) {
             // Unstage files before going back
-            execSync("git reset HEAD", { stdio: "ignore" });
+            execFileSync("git", ["reset", "HEAD"], { stdio: "ignore" });
             goBack();
           } else {
             state.type = result;
@@ -538,7 +539,7 @@ export async function commitCommand(options: CommitOptions = {}): Promise<void> 
       process.exit(0);
     }
 
-    execSync(`git commit -m ${JSON.stringify(fullMessage)}`, {
+    execFileSync("git", ["commit", "-m", fullMessage], {
       stdio: "inherit",
     });
     console.log(green("✓ Commit created successfully."));

@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { bold, dim, cyan, yellow, green, magenta, gray } from "../colors.js";
 import { checkGhInstalled } from "../git.js";
 
@@ -30,7 +30,7 @@ interface PrInfo {
 
 function getCurrentPr(): PrInfo | undefined {
   try {
-    const result = execSync("gh pr view --json number,title", {
+    const result = execFileSync("gh", ["pr", "view", "--json", "number,title"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -42,7 +42,7 @@ function getCurrentPr(): PrInfo | undefined {
 
 function getRepoInfo(): { owner: string; repo: string } | undefined {
   try {
-    const result = execSync("gh repo view --json owner,name", {
+    const result = execFileSync("gh", ["repo", "view", "--json", "owner,name"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -79,7 +79,7 @@ function getReviewThreads(owner: string, repo: string, prNumber: number): Review
   `;
 
   try {
-    const result = execSync(`gh api graphql -f query='${query.replace(/'/g, "'\\''")}'`, {
+    const result = execFileSync("gh", ["api", "graphql", "-f", `query=${query}`], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -105,8 +105,14 @@ function getReviewThreads(owner: string, repo: string, prNumber: number): Review
 
 function getReviews(owner: string, repo: string, prNumber: number): Review[] {
   try {
-    const result = execSync(
-      `gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --jq '[.[] | {author: .user.login, state: .state, body: .body, submittedAt: .submitted_at}]'`,
+    const result = execFileSync(
+      "gh",
+      [
+        "api",
+        `repos/${owner}/${repo}/pulls/${prNumber}/reviews`,
+        "--jq",
+        "[.[] | {author: .user.login, state: .state, body: .body, submittedAt: .submitted_at}]",
+      ],
       { encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] }
     ).trim();
     return result ? JSON.parse(result) : [];

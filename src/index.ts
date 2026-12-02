@@ -295,8 +295,10 @@ program
     }
   });
 
-// Load plugins before parsing
-await loadPlugins(program);
+// Load plugins before parsing. Completions output is eval'd by shells: never prompt or load there.
+if (args[0] !== "completions") {
+  await loadPlugins(program);
+}
 
 program.parse();
 

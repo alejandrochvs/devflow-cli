@@ -1,7 +1,8 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { writeFileSync, existsSync, readFileSync } from "fs";
 import { confirm, input } from "@inquirer/prompts";
 import { bold, dim, green, cyan, gray } from "../colors.js";
+import { isOptionLike, resolveCommit } from "../git.js";
 import {
   inputWithBack,
   confirmWithBack,
@@ -17,7 +18,8 @@ interface ChangelogEntry {
 
 function getLatestTag(): string | undefined {
   try {
-    return execSync("git describe --tags --abbrev=0", { encoding: "utf-8" }).trim();
+    const tag = execFileSync("git", ["describe", "--tags", "--abbrev=0"], { encoding: "utf-8" }).trim();
+    return isOptionLike(tag) ? undefined : tag;
   } catch {
     return undefined;
   }
@@ -25,8 +27,10 @@ function getLatestTag(): string | undefined {
 
 function getCommitsSinceTag(tag?: string): string[] {
   try {
-    const range = tag ? `${tag}..HEAD` : "HEAD";
-    const log = execSync(`git log ${range} --format=%s`, { encoding: "utf-8" }).trim();
+    const tagId = tag ? resolveCommit(tag) : undefined;
+    if (tag && !tagId) return [];
+    const range = tagId ? `${tagId}..HEAD` : "HEAD";
+    const log = execFileSync("git", ["log", range, "--format=%s"], { encoding: "utf-8" }).trim();
     return log ? log.split("\n") : [];
   } catch {
     return [];

@@ -1,5 +1,5 @@
 import { input, confirm } from "@inquirer/prompts";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { loadConfig, DevflowConfig } from "../config.js";
 import { bold, dim, green, cyan, gray, yellow } from "../colors.js";
 import {
@@ -68,10 +68,7 @@ function formatTicket(opts: TicketFormatOptions): string {
 
 function ensureLabel(label: { name: string; color: string }): void {
   try {
-    execSync(
-      `gh label create ${JSON.stringify(label.name)} --color ${label.color} --force`,
-      { stdio: "ignore" }
-    );
+    execFileSync("gh", ["label", "create", "--color", label.color, "--force", "--", label.name], { stdio: "ignore" });
   } catch {
     // Label might already exist
   }
@@ -81,7 +78,7 @@ type ExistingPrState = "OPEN" | "MERGED" | "CLOSED";
 
 function getExistingPr(): { url: string; number: number; state: ExistingPrState } | undefined {
   try {
-    const result = execSync("gh pr view --json url,number,state", {
+    const result = execFileSync("gh", ["pr", "view", "--json", "url,number,state"], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "ignore"],
     }).trim();
@@ -400,7 +397,7 @@ export async function prCommand(options: PrOptions = {}): Promise<void> {
 
     // Push branch if needed
     try {
-      execSync(`git push -u origin ${branch}`, { stdio: "inherit" });
+      execFileSync("git", ["push", "-u", "origin", branch], { stdio: "inherit" });
     } catch {
       // Already pushed or push failed
     }
@@ -418,34 +415,30 @@ export async function prCommand(options: PrOptions = {}): Promise<void> {
       labels.push(scope);
     }
     const uniqueLabels = [...new Set(labels)];
-    const labelFlag = uniqueLabels.length > 0
-      ? uniqueLabels.map((l) => JSON.stringify(l)).join(",")
-      : "";
-
-    // Reviewers flag
-    const reviewerFlag = config.prReviewers && config.prReviewers.length > 0
-      ? ` --reviewer ${config.prReviewers.join(",")}`
-      : "";
-
-    // Draft flag (unless --ready is specified)
-    const draftFlag = options.ready ? "" : " --draft";
+    const labelArgs = uniqueLabels.map((l) => `--label=${l}`);
+    const reviewerArgs = config.prReviewers && config.prReviewers.length > 0
+      ? [`--reviewer=${config.prReviewers.join(",")}`]
+      : [];
+    const draftArgs = options.ready ? [] : ["--draft"];
+    const editArgs = (n: number) => [
+      "pr", "edit", String(n), `--title=${title}`, "--body-file", "-",
+      ...labelArgs.map((l) => l.replace("--label=", "--add-label=")),
+    ];
 
     if (prAction === "reopen") {
-      execSync(`gh pr reopen ${existingPr!.number}`, { stdio: "inherit" });
-      execSync(
-        `gh pr edit ${existingPr!.number} --title ${JSON.stringify(title)} --body-file -${labelFlag ? ` --add-label ${labelFlag}` : ""}`,
-        { input: body, stdio: ["pipe", "inherit", "inherit"] }
-      );
+      execFileSync("gh", ["pr", "reopen", String(existingPr!.number)], { stdio: "inherit" });
+      execFileSync("gh", editArgs(existingPr!.number), { input: body, stdio: ["pipe", "inherit", "inherit"] });
       console.log(green(`✓ PR #${existingPr!.number} reopened and updated: ${existingPr!.url}`));
     } else if (prAction === "update") {
-      execSync(
-        `gh pr edit ${existingPr!.number} --title ${JSON.stringify(title)} --body-file -${labelFlag ? ` --add-label ${labelFlag}` : ""}`,
-        { input: body, stdio: ["pipe", "inherit", "inherit"] }
-      );
+      execFileSync("gh", editArgs(existingPr!.number), { input: body, stdio: ["pipe", "inherit", "inherit"] });
       console.log(green(`✓ PR #${existingPr!.number} updated: ${existingPr!.url}`));
     } else {
-      execSync(
-        `gh pr create${draftFlag} --title ${JSON.stringify(title)} --body-file - --base ${base.trim()} --head ${branch} --assignee @me${reviewerFlag}${labelFlag ? ` --label ${labelFlag}` : ""}`,
+      execFileSync(
+        "gh",
+        [
+          "pr", "create", ...draftArgs, `--title=${title}`, "--body-file", "-",
+          `--base=${base.trim()}`, `--head=${branch}`, "--assignee", "@me", ...reviewerArgs, ...labelArgs,
+        ],
         { input: body, stdio: ["pipe", "inherit", "inherit"] }
       );
       console.log(green("✓ PR created successfully."));
